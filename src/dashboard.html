@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="dark" />
+<title>Attic</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #191919; --surface: #242424; --side: #141414; --pill: #2b2b2b; --ink: #ececec; --muted: #8e8e93;
+    --line: rgba(255,255,255,.08); --line-strong: rgba(255,255,255,.16);
+    --accent: #ececec; --accent-wash: rgba(255,255,255,.08); --ok: #34d399; --ok-wash: rgba(52,211,153,.12); --bad: #f87171;
+    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", sans-serif;
+    --mono: "SF Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scrollbar-color: var(--line-strong) var(--bg); }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 400 14px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+  ::selection { background: rgba(255,255,255,.25); color: #fff; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+  h1, h2, h3, p { margin: 0; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 24px 24px 48px; }
+  .mono, code { font-family: var(--mono); }
+
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-bottom: 20px; margin-bottom: 20px; border-bottom: 1px solid var(--line); }
+  h1 { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 600; letter-spacing: -.02em; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.off { background: var(--bad); }
+  .right { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .ladder { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
+  .pill { font: 12.5px var(--mono); padding: 2px 8px; border-radius: 4px; white-space: nowrap; }
+  .p0 { background: rgba(255,255,255,.06); color: var(--ink); } .p1 { background: rgba(255,255,255,.10); color: var(--ink); } .p2 { background: rgba(255,255,255,.15); color: var(--ink); }
+
+  button { font: 500 13px var(--sans); height: 34px; padding: 0 14px; border-radius: 6px; border: 1px solid transparent; background: #ececec; color: #141414; cursor: pointer; }
+  button:hover:not(:disabled) { background: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  .hbtn { background: transparent; color: var(--ink); border-color: var(--line-strong); } .hbtn:hover:not(:disabled) { background: rgba(255,255,255,.06); border-color: var(--line-strong); }
+  .link { background: none; border: 0; color: var(--accent); height: auto; padding: 4px 0; } .link:hover:not(:disabled) { background: none; color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+  .xbtn { background: none; border: 0; color: var(--muted); font-size: 18px; padding: 0 8px; height: 34px; } .xbtn:hover:not(:disabled) { background: rgba(255,255,255,.06); color: var(--ink); }
+
+  .panel { border: 1px solid var(--line); border-radius: 10px; padding: 18px; margin-bottom: 16px; background: var(--surface); }
+  h2 { font-size: 13px; font-weight: 600; margin-bottom: 12px; }
+  textarea, select, input[type=text], input[type=password], input[type=number] { font: 14px var(--sans); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  textarea { width: 100%; min-height: 64px; resize: vertical; }
+  textarea::placeholder, input::placeholder { color: #6b6b70; }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  .grow { flex: 1; }
+  label.chk { display: flex; gap: 8px; align-items: center; color: var(--muted); cursor: pointer; flex-wrap: wrap; }
+  input[type=number] { width: 64px; }
+  input[type=checkbox] { accent-color: var(--accent); }
+  .out { margin-top: 14px; padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); min-height: 56px; white-space: pre-wrap; font-size: 15px; line-height: 1.7; }
+  .out:empty::before { content: "Responses stream here. Use a button above to break the cheap model and watch a handoff."; color: var(--muted); font-size: 14px; }
+  .t0 { background: rgba(255,255,255,.06); } .t1 { background: var(--accent-wash); } .t2 { background: var(--ok-wash); }
+  .meta { color: var(--muted); font-size: 12.5px; margin-top: 8px; min-height: 18px; }
+  .err { color: var(--bad); }
+
+  /* stats: one hairline-divided band */
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; margin-bottom: 16px; }
+  .stat { background: var(--surface); padding: 14px 16px; }
+  .stat .label { color: var(--muted); font-size: 12.5px; }
+  .stat .value { font-size: 24px; font-weight: 600; letter-spacing: -.02em; margin-top: 2px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .stat .sub { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+  .good { color: var(--ok); }
+
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; color: var(--muted); font-weight: 500; font-size: 12.5px; padding: 0 12px 8px 0; border-bottom: 1px solid var(--line); }
+  td { padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .arrow { color: var(--muted); margin: 0 4px; }
+  .reason { color: var(--muted); font-size: 12.5px; }
+  .empty { color: var(--muted); padding: 14px 0 2px; }
+  .note { color: var(--muted); font-size: 12.5px; max-width: 70ch; }
+
+  .banner { display: none; align-items: center; gap: 14px; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; }
+  .banner span { flex: 1; min-width: 220px; } .banner b { font-weight: 600; }
+
+  dialog { color: var(--ink); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 14px; padding: 24px 26px; width: min(560px, calc(100vw - 32px)); box-shadow: 0 24px 60px rgba(0,0,0,.5); }
+  dialog::backdrop { background: rgba(0,0,0,.55); }
+  dialog h3 { font-size: 17px; font-weight: 600; letter-spacing: -.02em; margin-bottom: 4px; } dialog h3:focus { outline: none; }
+  .d { color: var(--muted); font-size: 12.5px; line-height: 1.45; margin-bottom: 14px; }
+  .presets { display: flex; gap: 16px; align-items: center; color: var(--muted); font-size: 13px; margin-bottom: 8px; flex-wrap: wrap; }
+  /* settings rows: label left, control right, helper text below */
+  .trow, .krow { display: flex; gap: 10px; align-items: center; padding: 12px 0; margin: 0; border-top: 1px solid var(--line); }
+  .trow select { width: 118px; } .trow input { flex: 1; min-width: 0; }
+  .num0 { color: var(--muted); font: 12.5px var(--mono); width: 16px; }
+  .krow label { flex: 0 0 96px; color: var(--ink); text-transform: capitalize; } .krow input { flex: 1; min-width: 0; }
+  .sec { margin: 22px 0 2px; font-size: 12px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .snip { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; font: 12.5px var(--mono); user-select: all; word-break: break-all; margin-top: 8px; }
+  .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); }
+
+
+  /* live inspector */
+  .opts { display: flex; gap: 8px 20px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  .inject { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .inject .lbl { color: var(--muted); font-size: 12.5px; margin-right: 4px; }
+  .inject button { height: 30px; padding: 0 11px; font-size: 12.5px; }
+  .inject .after { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12.5px; margin-left: auto; }
+  .inject .after input { width: 56px; padding: 4px 6px; }
+  .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  .split .panel { margin-bottom: 16px; }
+  @media (max-width: 860px) { .split { grid-template-columns: 1fr; } }
+  .ph { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+  .ph h2 { margin: 0; } .ph .sub { color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .split .out { margin-top: 0; }
+  .out.json { font: 13px/1.6 var(--mono); }
+  .tag { display: inline-block; font: 500 11px var(--sans); letter-spacing: .02em; padding: 1px 6px; border-radius: 4px; background: var(--surface); border: 1px solid var(--line-strong); color: var(--muted); vertical-align: 1px; }
+  .tag.bad { color: var(--bad); border-color: rgba(248,113,113,.35); } .tag.okt { color: var(--ok); border-color: rgba(52,211,153,.35); }
+
+  .lanes { margin-bottom: 14px; }
+  .lane { display: grid; grid-template-columns: 124px 1fr; gap: 10px; align-items: center; margin-bottom: 6px; }
+  .lane .pill { overflow: hidden; text-overflow: ellipsis; justify-self: start; max-width: 124px; }
+  .track { position: relative; height: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 3px; }
+  .seg { position: absolute; top: 0; bottom: 0; border-radius: 2px; min-width: 2px; }
+  .seg0 { background: #6b6b70; } .seg1 { background: #a8a8ad; } .seg2 { background: #ececec; }
+  .mark { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); }
+  .mark.bad { background: var(--bad); width: 3px; }
+  .axis { display: flex; justify-content: space-between; margin-left: 106px; color: var(--muted); font: 11.5px var(--mono); }
+  .events { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+  .events li { display: grid; grid-template-columns: 70px 1fr; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); }
+  .events li:first-child { border-top: 0; }
+  .et { font: 12.5px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+  .el.bad { color: var(--bad); } .el.hand { color: var(--accent); font-weight: 500; } .el.fin { font-weight: 500; }
+  .el .sub { display: block; color: var(--muted); font-size: 12.5px; font-weight: 400; word-break: break-word; }
+  .tlempty { color: var(--muted); }
+
+  .cmp { display: grid; grid-template-columns: 150px 1fr 1fr; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .cmp > div { background: var(--surface); padding: 9px 14px; font-variant-numeric: tabular-nums; }
+  .cmp .h { color: var(--muted); font-size: 12.5px; font-weight: 500; }
+  .cmp .rowl { color: var(--muted); font-size: 12.5px; }
+  .cmp .v { font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
+  .cmp .v small { font-size: 12px; font-weight: 400; color: var(--muted); letter-spacing: 0; }
+  .cmpnote { margin-top: 10px; }
+  @media (max-width: 560px) { .cmp { grid-template-columns: 110px 1fr 1fr; } .cmp > div { padding: 8px 10px; } .cmp .v { font-size: 15px; } }
+
+  /* desktop app window: room for the traffic lights; the header drags the window */
+  body.electron .wrap { padding-top: 40px; }
+  body.electron header { padding-left: 84px; -webkit-app-region: drag; }
+  body.electron header a, body.electron header button, body.electron header select, body.electron header input { -webkit-app-region: no-drag; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><span class="dot" id="dot"></span> Attic</h1>
+    <div class="right"><a href="/" class="hbtn" style="display:inline-flex;align-items:center;height:34px;padding:0 14px;border:1px solid var(--line-strong);border-radius:8px;color:var(--ink);text-decoration:none;font:500 13px var(--sans)">← Chat</a><div class="ladder" id="ladder">connecting…</div><button class="hbtn" id="settingsBtn" hidden>Settings</button></div>
+  </header>
+
+  <div class="banner" id="demoNote"><span><b>Public demo.</b> Prompts are capped and rate-limited. Don't paste anything private: prompts are sent to the model provider. Cost figures are estimates.</span></div>
+
+  <div class="banner" id="banner"><span><b>Demo mode.</b> Attic is using simulated models. Connect your real ones to see actual routing and savings.</span><button id="bannerBtn" type="button">Set up models</button></div>
+
+  <div class="panel">
+    <h2>Send a request</h2>
+    <textarea id="prompt" placeholder="Ask anything. Attic starts on the cheapest tier."></textarea>
+    <div class="opts">
+      <label class="chk"><input type="checkbox" id="json" /> JSON mode <span class="tag">buffered, checked</span></label>
+      <label class="chk"><input type="checkbox" id="cmp" /> Also time the top tier alone <span class="tag">extra tokens</span></label>
+      <span class="grow"></span>
+      <button id="send">Send</button>
+    </div>
+    <div class="inject" role="group" aria-label="Failure injection">
+      <span class="lbl">Break the cheap model on purpose:</span>
+      <button class="hbtn" type="button" data-fail="stall">Stall</button>
+      <button class="hbtn" type="button" data-fail="drop">Dropped connection</button>
+      <button class="hbtn" type="button" data-fail="loop">Repetition loop</button>
+      <button class="hbtn" type="button" data-fail="garble">Garbled output</button>
+      <button class="hbtn" type="button" data-fail="invalid_json">Invalid JSON</button>
+      <label class="after">after <input type="number" id="simN" value="12" min="0" max="500" aria-label="Tokens before the injected failure" /> tokens</label>
+    </div>
+  </div>
+
+  <div class="split">
+    <div class="panel">
+      <div class="ph"><h2>Answer</h2><span class="sub" id="ansSub"></span></div>
+      <div class="out" id="out"></div>
+      <div class="meta" id="meta"></div>
+    </div>
+    <div class="panel">
+      <div class="ph"><h2>Timeline</h2><span class="sub" id="tlSub"></span></div>
+      <div id="tl"><div class="tlempty">Send a request to watch it live.</div></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="ph"><h2>Always the top tier vs. with Attic</h2><span class="sub">Cost is an estimate</span></div>
+    <div class="cmp" id="cmp-grid"></div>
+    <p class="note cmpnote" id="cmpNote"></p>
+  </div>
+
+  <div class="grid" id="stats"></div>
+
+  <div class="panel">
+    <h2>Recent requests</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>Time</th><th>Prompt</th><th>Path</th><th>Why escalated</th><th>Latency</th><th>Cost</th><th></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+    <div class="empty" id="empty">No requests yet.</div>
+  </div>
+
+  <p class="note">Costs are estimates: about 4 characters per token and list prices that may be out of date. They show relative savings, not a bill.</p>
+</div>
+
+<dialog id="dlg">
+  <h3 tabindex="-1" autofocus>Models &amp; API keys</h3>
+  <p class="d">Cheapest first. Attic starts on tier 1 and steps up one tier when an answer fails. Remove all tiers to use demo mode.</p>
+  <div class="presets">Quick setup: <button class="link" type="button" data-preset="groq">Groq free tier</button><button class="link" type="button" data-preset="ollama">Local Ollama</button></div>
+  <div id="tierRows"></div>
+  <button class="link" id="addTier" type="button">+ Add tier</button>
+  <div class="sec">API keys</div>
+  <div id="keyRows"></div>
+  <p class="d" id="encNote" hidden>Secure key storage isn't available on this system, so keys can't be saved.</p>
+  <div class="sec">Connect your app</div>
+  <div class="snip" id="snip"></div>
+  <p class="d" style="margin:8px 0 0">Set your app's OpenAI <code>base_url</code> to this address. Keys stay on this Mac and are stored encrypted.</p>
+  <div class="err" id="dlgErr"></div>
+  <div class="actions"><button class="hbtn" id="cancel" type="button">Cancel</button><button id="save" type="button">Save &amp; restart</button></div>
+</dialog>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const usd = (n) => n == null ? "—" : n === 0 ? "$0" : n < 0.01 ? "$" + n.toFixed(4) : "$" + n.toFixed(3);
+const ms = (n) => n == null ? "—" : n >= 1000 ? (n / 1000).toFixed(2) + " s" : Math.round(n) + " ms";
+const short = (m) => (m || "?").split("/").pop();
+const tierClass = (i) => "p" + Math.min(i, 2);
+let tierInfo = [];
+
+function pill(i, label) { const s = document.createElement("span"); s.className = "pill " + tierClass(i); s.textContent = label; return s; }
+
+function renderLadder(tiers) {
+  tierInfo = tiers;
+  const el = $("ladder"); el.replaceChildren();
+  el.append("Tiers, cheapest first:");
+  tiers.forEach((t, i) => {
+    if (i) { const a = document.createElement("span"); a.textContent = "→"; el.append(a); }
+    el.append(pill(i, short(t.model || t.provider)));
+  });
+  if (typeof cmpRender === "function") cmpRender();
+}
+
+function stat(label, value, sub, good) {
+  const d = document.createElement("div"); d.className = "stat";
+  d.innerHTML = '<div class="label"></div><div class="value"></div><div class="sub"></div>';
+  d.children[0].textContent = label; d.children[1].textContent = value; d.children[2].textContent = sub || "";
+  if (good) d.children[1].classList.add("good");
+  return d;
+}
+
+function renderStats(s) {
+  // Cost is real (provider-reported tokens x listed price). The baseline is an ESTIMATE of the strongest model
+  // answering alone. A missing price or missing usage shows "—", never a saving.
+  const bm = s.baseline?.model ? short(s.baseline.model) : "the strongest model";
+  const lower = s.requestsCosted < s.requests ? " (lower bound: some calls reported no usage)" : "";
+  $("stats").replaceChildren(
+    stat("Requests", s.requests, s.errors ? s.errors + " failed" : "none failed"),
+    stat("Handoffs", s.escalated, s.requests ? Math.round(100 * s.escalated / s.requests) + "% needed a bigger model" : ""),
+    stat("Cost", s.requestsCosted ? usd(s.costUSD) : "—", s.requestsCosted ? "from provider-reported tokens" + lower : "no price or no reported usage yet"),
+    stat("Saved (est.)", s.savedUSD == null ? "—" : usd(s.savedUSD), s.savedUSD == null ? "needs a priced, completed request" : `${s.savingsPct}% vs ${s.requestsCompared} request${s.requestsCompared === 1 ? "" : "s"} on ${bm} (estimated, listed price)`, s.savedUSD > 0),
+    stat("Tokens", (s.inputTokens + s.outputTokens).toLocaleString(), `${s.inputTokens.toLocaleString()} in, ${s.outputTokens.toLocaleString()} out` + (s.reasoningTokens ? `, ${s.reasoningTokens.toLocaleString()} reasoning` : "")),
+    stat("Avg latency", ms(s.avgTotalMs), "first token " + ms(s.avgTtftMs)),
+  );
+}
+
+function renderRows(rows) {
+  $("empty").style.display = rows.length ? "none" : "block";
+  $("rows").replaceChildren(...rows.map((r) => {
+    const tr = document.createElement("tr");
+    const cell = (cls) => { const td = document.createElement("td"); if (cls) td.className = cls; tr.append(td); return td; };
+    cell("num").textContent = new Date(r.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    cell().textContent = r.prompt_preview;
+    const path = cell();
+    r.tiers.forEach((t, i) => { if (i) { const a = document.createElement("span"); a.className = "arrow"; a.textContent = "→"; path.append(a); } path.append(pill(t.tier, short(t.model || t.provider))); });
+    const why = cell(); why.className = "reason"; why.textContent = r.reason || (r.status === "ok" ? "—" : r.status);
+    if (r.status === "error") why.classList.add("err");
+    cell("num").textContent = ms(r.total_ms);
+    cell("num").textContent = r.cost_usd == null ? "—" : (r.cost_complete ? "" : "≥ ") + usd(r.cost_usd);
+    const act = cell();
+    if (r.events?.length) {
+      const b = document.createElement("button"); b.className = "link"; b.type = "button"; b.textContent = "Timeline";
+      b.setAttribute("aria-label", "Show timeline for: " + r.prompt_preview);
+      b.onclick = () => { tlShow(r.events, r.prompt_preview); $("tl").scrollIntoView({ block: "nearest", behavior: "smooth" }); };
+      act.append(b);
+    }
+    return tr;
+  }));
+}
+
+async function refresh() {
+  try {
+    const [s, rows] = await Promise.all([fetch("/api/stats").then((r) => r.json()), fetch("/api/requests?limit=25").then((r) => r.json())]);
+    $("dot").classList.remove("off");
+    if (JSON.stringify(s.tiers) !== JSON.stringify(tierInfo.map(({ provider, model }) => ({ provider, model })))) renderLadder(s.tiers);
+    renderStats(s); renderRows(rows);
+    $("demoNote").style.display = s.demo ? "flex" : "none";
+    $("banner").style.display = window.attic && s.tiers.every((t) => !t.model) ? "flex" : "none";
+  } catch { $("dot").classList.add("off"); }
+}
+
+// ---------- timeline ----------
+const FAIL_LABEL = { stall: "Stall", drop: "Dropped connection", loop: "Repetition loop", garble: "Garbled output", invalid_json: "Invalid JSON" };
+const KIND_LABEL = { stall: "Stall detected", connection: "Connection dropped", degraded: "Bad output detected", invalid_output: "Invalid output detected", interrupted: "Stream ended early", timeout: "No first token in time", http: "Provider error", truncated: "Answer cut off" };
+const tl = { events: [], running: false, t0: 0, timer: 0 };
+const tname = (i) => short(tierInfo[i]?.model || tierInfo[i]?.provider || "tier " + (i + 1));
+const tms = (t) => (t >= 1000 ? (t / 1000).toFixed(2) + " s" : Math.round(t) + " ms");
+
+function describe(e) {
+  switch (e.type) {
+    case "tier_start": return { text: `Tier ${e.tier + 1} started: ${tname(e.tier)}`, sub: e.mode === "continue" ? "continuing the answer after the delivered text" : e.mode === "json" ? "buffering the whole answer to check it" : "streaming" };
+    case "inject": return { text: `Demo: injecting "${FAIL_LABEL[e.failure]}"`, sub: e.failure === "invalid_json" ? "the cheap tier's answer is replaced with broken JSON" : `after ${e.afterTokens} tokens (or at the end, if the answer is shorter)`, tag: "forced" };
+    case "first_token": return { text: `First token from tier ${e.tier + 1}` };
+    case "failure": return { text: `${KIND_LABEL[e.kind] || e.kind} on tier ${e.tier + 1}`, sub: e.message.replace(" [injected]", ""), cls: "bad", tag: e.injected ? "injected" : "" };
+    case "handoff": return { text: `Handoff: tier ${e.from + 1} → tier ${e.to + 1}`, sub: e.discarded ? "tier output discarded, next tier starts fresh" : `${e.chars} characters already delivered; the next tier continues`, cls: "hand" };
+    case "retry": return { text: `Rate limited on tier ${e.tier + 1}: waiting ${(e.waitMs / 1000).toFixed(1)} s, then retrying`, sub: `${e.reason}, retry ${e.attempt}`, cls: "hand" };
+    case "resumed": return { text: `Stream resumed from tier ${e.tier + 1}`, cls: "hand" };
+    case "finish": return { text: e.status === "ok" ? "Finished" : e.status === "aborted" ? "Request cancelled" : "Failed: every tier errored", sub: e.chars + " characters", cls: e.status === "ok" ? "fin" : "bad" };
+  }
+  return { text: e.type };
+}
+
+function tlRender() {
+  const box = $("tl");
+  if (!tl.events.length) { box.replaceChildren(Object.assign(document.createElement("div"), { className: "tlempty", textContent: tl.running ? "Waiting for the first event…" : "Send a request to watch it live." })); return; }
+  const elapsed = tl.running ? Math.max(performance.now() - tl.t0, tl.events.at(-1).t) : tl.events.at(-1).t;
+  const total = Math.max(elapsed, 600);
+  const lanes = new Map();
+  for (const e of tl.events) {
+    if (e.type === "tier_start") lanes.set(e.tier, { start: e.t, end: null, marks: [] });
+    else if (e.type === "first_token" && lanes.get(e.tier)) lanes.get(e.tier).marks.push({ t: e.t, bad: false });
+    else if (e.type === "failure" && lanes.get(e.tier)) { const l = lanes.get(e.tier); l.end = e.t; l.marks.push({ t: e.t, bad: true }); }
+    else if (e.type === "finish") lanes.forEach((l) => { if (l.end == null) l.end = e.t; });
+  }
+  const pct = (t) => Math.min(100, (100 * t) / total);
+  const wrap = document.createElement("div"); wrap.className = "lanes";
+  lanes.forEach((l, tier) => {
+    const row = document.createElement("div"); row.className = "lane";
+    row.append(pill(tier, tname(tier)));
+    const track = document.createElement("div"); track.className = "track";
+    const seg = document.createElement("div"); seg.className = "seg seg" + Math.min(tier, 2);
+    const end = l.end ?? elapsed; seg.style.left = pct(l.start) + "%"; seg.style.width = Math.max(pct(end) - pct(l.start), 0.5) + "%";
+    track.append(seg);
+    l.marks.forEach((m) => { const k = document.createElement("div"); k.className = "mark" + (m.bad ? " bad" : ""); k.style.left = pct(m.t) + "%"; track.append(k); });
+    row.append(track); wrap.append(row);
+  });
+  const axis = document.createElement("div"); axis.className = "axis";
+  axis.append(Object.assign(document.createElement("span"), { textContent: "0" }), Object.assign(document.createElement("span"), { textContent: tms(total) }));
+  const list = document.createElement("ol"); list.className = "events";
+  for (const e of tl.events) {
+    const d = describe(e);
+    const li = document.createElement("li");
+    const t = document.createElement("span"); t.className = "et"; t.textContent = "+" + tms(e.t);
+    const el = document.createElement("span"); el.className = "el " + (d.cls || "");
+    el.append(d.text);
+    if (d.tag) { el.append(" "); el.append(Object.assign(document.createElement("span"), { className: "tag " + (d.tag === "injected" || d.tag === "forced" ? "bad" : ""), textContent: d.tag })); }
+    if (d.sub) el.append(Object.assign(document.createElement("span"), { className: "sub", textContent: d.sub }));
+    li.append(t, el); list.append(li);
+  }
+  box.replaceChildren(wrap, axis, list);
+}
+function tlStart() { clearInterval(tl.timer); tl.events = []; tl.running = true; tl.t0 = performance.now(); tl.timer = setInterval(tlRender, 100); $("tlSub").textContent = "live"; tlRender(); }
+function tlAdd(e) { tl.events.push(e); tlRender(); }
+function tlStop() { tl.running = false; clearInterval(tl.timer); $("tlSub").textContent = ""; tlRender(); }
+function tlShow(events, label) { if (sending) return; clearInterval(tl.timer); tl.running = false; tl.events = events; $("tlSub").textContent = "from the request log: " + label; tlRender(); }
+
+// ---------- live comparison (estimates) ----------
+const sess = { n: 0, attic: 0, top: 0, aOk: true, tOk: true, aMs: [], tMs: [], last: null };
+const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
+function cmpRender() {
+  const g = $("cmp-grid"), topName = short(tierInfo.at(-1)?.model || tierInfo.at(-1)?.provider || "top tier");
+  const L = sess.last;
+  const money = (n, ok) => (ok && n != null ? usd(n) : "no data");
+  const cells = [
+    ["", "h", ""], [`Always ${topName} (estimated)`, "h", ""], ["With Attic (actual)", "h", ""],
+    ["Last request: cost", "rowl"], [L ? money(L.topCost, L.topCost != null) : "—", "v"], [L ? money(L.atticCost, L.atticCost != null) : "—", "v"],
+    ["Last request: time (measured)", "rowl"], [L?.topMs != null ? ms(L.topMs) : L ? "not timed" : "—", "v"], [L ? ms(L.atticMs) : "—", "v"],
+    ["Session: cost", "rowl"], [sess.n ? money(sess.top, sess.tOk) : "—", "v"], [sess.n ? money(sess.attic, sess.aOk) : "—", "v"],
+    ["Session: avg time (measured)", "rowl"], [sess.tMs.length ? ms(avg(sess.tMs)) : sess.n ? "not timed" : "—", "v"], [sess.aMs.length ? ms(avg(sess.aMs)) : "—", "v"],
+  ];
+  g.replaceChildren(...cells.map(([t, c]) => { const d = document.createElement("div"); d.className = c; d.textContent = t; return d; }));
+  const saved = sess.aOk && sess.tOk && sess.top > 0 ? Math.round(1000 * (1 - sess.attic / sess.top)) / 10 : null;
+  $("cmpNote").textContent = (sess.n ? `${sess.n} request${sess.n === 1 ? "" : "s"} this session` + (saved == null ? "" : ` · estimated saving ${saved}%`) + ". " : "") +
+    "Attic's cost is real: the tokens each provider reported, at its listed price. The top-model column is an estimate: it assumes that model would use the same number of tokens, at its listed price. Not a bill, not a quality guarantee. " +
+    "Time: measured on this Mac, and only for the top tier when \"Also time the top tier alone\" is ticked. Forced failures count, so Attic looks slower and dearer on those runs.";
+}
+function cmpRecord(sum, pinned) {
+  if (pinned) { if (sess.last) { sess.last.topMs = sum.totalMs; sess.tMs.push(sum.totalMs); } cmpRender(); return; }
+  sess.n++;
+  if (sum.costUSD == null || !sum.costComplete) sess.aOk = false; else sess.attic += sum.costUSD;
+  if (sum.baselineCostUSD == null) sess.tOk = false; else sess.top += sum.baselineCostUSD;
+  sess.aMs.push(sum.totalMs);
+  sess.last = { atticCost: sum.costComplete ? sum.costUSD : null, topCost: sum.baselineCostUSD, atticMs: sum.totalMs, topMs: null };
+  cmpRender();
+}
+
+// ---------- sending ----------
+const DEFAULT_PROMPT = "Explain how a database index works in three sentences.";
+const DEFAULT_JSON_PROMPT = "Describe a database index as a JSON object with the keys name, purpose and example.";
+
+/** POST a streaming request; calls back for text deltas, timeline events and the final summary. Returns an error string or null. */
+async function streamRequest(body, headers, on) {
+  const res = await fetch("/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json", "x-attic-events": "1", ...headers }, body: JSON.stringify(body) });
+  if (!res.ok || !res.body) { const t = await res.text(); let m = t.slice(0, 200); try { m = JSON.parse(t).error.message; } catch {} throw new Error(res.status === 429 || res.status === 400 ? m : "HTTP " + res.status + " " + m); }
+  const reader = res.body.getReader(), dec = new TextDecoder(); let buf = "", err = null;
+  for (;;) {
+    const { done, value } = await reader.read(); if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i; // buffer until a full SSE event: a chunk can end mid-line
+    while ((i = buf.indexOf("\n\n")) >= 0) {
+      const raw = buf.slice(0, i); buf = buf.slice(i + 2);
+      const line = raw.split("\n").find((l) => l.startsWith("data:")); if (!line) continue;
+      const data = line.slice(5).trim(); if (data === "[DONE]") continue;
+      const j = JSON.parse(data);
+      if (j.error) { err = j.error.message; continue; }
+      if (j.attic?.event) { on.event?.(j.attic.event); continue; }
+      if (j.attic?.summary) { on.summary?.(j.attic.summary); continue; }
+      const c = j.choices?.[0]?.delta?.content; if (c) on.text?.(c, j.attic?.tier ?? 0);
+    }
+  }
+  return err;
+}
+
+let sending = false;
+async function send(failure) {
+  if (sending) return;
+  let text = $("prompt").value.trim();
+  const json = $("json").checked || failure === "invalid_json";
+  if (!text) { text = json ? DEFAULT_JSON_PROMPT : DEFAULT_PROMPT; $("prompt").value = text; }
+  if (failure === "invalid_json") $("json").checked = true;
+  const out = $("out"), meta = $("meta");
+  sending = true; document.querySelectorAll("#send, [data-fail]").forEach((b) => (b.disabled = true));
+  out.replaceChildren(); out.classList.toggle("json", json); meta.textContent = "Routing…"; meta.classList.remove("err");
+  $("ansSub").textContent = failure ? "forced failure: " + FAIL_LABEL[failure] : "";
+  tlStart();
+  const t0 = performance.now();
+  const messages = (json ? [{ role: "system", content: "Reply with a single JSON object and nothing else." }] : []).concat([{ role: "user", content: text }]);
+  const base = { messages, stream: true, max_tokens: 1200, ...(json && { response_format: { type: "json_object" } }) };
+  const body = { ...base, ...(failure && { simulateFailure: { type: failure, afterTokens: Math.max(0, Number($("simN").value) || 0) } }) };
+  const spans = []; let lastTier = -1; const seen = new Set(); let full = "";
+  try {
+    const err = await streamRequest(body, {}, {
+      event: tlAdd,
+      summary: (s) => cmpRecord(s, false),
+      text: (c, tier) => {
+        seen.add(tier); full += c;
+        if (tier !== lastTier) { const s = document.createElement("span"); s.className = "t" + Math.min(tier, 2); out.append(s); spans.push(s); lastTier = tier; }
+        spans.at(-1).textContent += c;
+      },
+    });
+    if (err) { meta.textContent = err; meta.classList.add("err"); }
+    else {
+      const names = [...seen].sort().map((t) => short(tierInfo[t]?.model || tierInfo[t]?.provider || "tier " + (t + 1)));
+      let note = (seen.size > 1 ? "Handed off: " + names.join(" → ") : "Answered by " + names[0]) + " · " + ms(performance.now() - t0);
+      if (json) {
+        try { out.textContent = JSON.stringify(JSON.parse(full), null, 2); note += " · valid JSON"; }
+        catch { note += " · NOT valid JSON"; meta.classList.add("err"); }
+      }
+      meta.textContent = note;
+    }
+    // Optional: time the same prompt on the top tier alone (not logged, no failover, no injection).
+    if (!err && $("cmp").checked) {
+      meta.textContent += " · timing the top tier alone…";
+      tlStop();
+      try { await streamRequest(base, { "x-attic-pin-tier": "top" }, { summary: (s) => cmpRecord(s, true) }); } catch {}
+      meta.textContent = meta.textContent.replace(" · timing the top tier alone…", "");
+    }
+  } catch (e) { meta.textContent = e.message; meta.classList.add("err"); }
+  tlStop(); sending = false; document.querySelectorAll("#send, [data-fail]").forEach((b) => (b.disabled = false)); refresh();
+}
+
+$("send").addEventListener("click", () => send());
+document.querySelectorAll("[data-fail]").forEach((b) => b.addEventListener("click", () => send(b.dataset.fail)));
+cmpRender();
+$("prompt").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
+
+// ---------- settings (desktop app only: window.attic comes from the Electron preload) ----------
+if (window.attic) {
+  document.body.classList.add("electron");
+  $("settingsBtn").hidden = false;
+  $("bannerBtn").onclick = () => openSettings();
+  document.querySelectorAll("[data-preset]").forEach((b) => (b.onclick = () => {
+    tiers = b.dataset.preset === "groq"
+      ? [{ provider: "groq", model: "openai/gpt-oss-20b" }, { provider: "groq", model: "openai/gpt-oss-120b" }]
+      : [{ provider: "ollama", model: "gemma3:12b" }, { provider: "ollama", model: "gemma3:27b" }];
+    drawTiers(); drawKeys();
+  }));
+  let st = null, tiers = [];
+  const KEYED = ["groq", "openai", "gemini", "anthropic"];
+  const PLACEHOLDER = { groq: "openai/gpt-oss-20b", ollama: "gemma3:12b", openai: "model id", gemini: "model id", anthropic: "model id" };
+
+  function drawTiers() {
+    const box = $("tierRows"); box.replaceChildren();
+    if (!tiers.length) { const d = document.createElement("p"); d.className = "d"; d.textContent = "No tiers yet. Pick a quick setup above, or add one."; box.append(d); }
+    tiers.forEach((t, i) => {
+      const row = document.createElement("div"); row.className = "trow";
+      const n = document.createElement("span"); n.className = "num0"; n.textContent = i + 1;
+      const sel = document.createElement("select"); sel.setAttribute("aria-label", "Provider for tier " + (i + 1));
+      st.providers.forEach((p) => { const o = new Option(p, p); o.selected = p === t.provider; sel.add(o); });
+      sel.onchange = () => { t.provider = sel.value; drawTiers(); drawKeys(); };
+      const inp = document.createElement("input"); inp.type = "text"; inp.value = t.model; inp.placeholder = PLACEHOLDER[t.provider] || "model";
+      inp.setAttribute("aria-label", "Model for tier " + (i + 1)); inp.oninput = () => (t.model = inp.value);
+      const x = document.createElement("button"); x.className = "xbtn"; x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", "Remove tier " + (i + 1));
+      x.onclick = () => { tiers.splice(i, 1); drawTiers(); drawKeys(); };
+      row.append(n, sel, inp, x); box.append(row);
+    });
+  }
+  let keyInputs = {}, removed = new Set();
+  function drawKeys() {
+    const box = $("keyRows"); box.replaceChildren();
+    const used = [...new Set(tiers.map((t) => t.provider).filter((p) => KEYED.includes(p)))];
+    keyInputs = Object.fromEntries(Object.entries(keyInputs).filter(([p]) => used.includes(p)));
+    if (!used.length) { const d = document.createElement("p"); d.className = "d"; d.textContent = "No hosted providers selected. Nothing to enter."; box.append(d); }
+    used.forEach((p) => {
+      const row = document.createElement("div"); row.className = "krow";
+      const l = document.createElement("label"); l.textContent = p;
+      const inp = keyInputs[p] || (keyInputs[p] = Object.assign(document.createElement("input"), { type: "password", autocomplete: "off" }));
+      const saved = st.keysSaved[p] && !removed.has(p);
+      inp.placeholder = saved ? "Saved. Leave blank to keep." : "Paste your " + p + " API key";
+      row.append(l, inp);
+      if (saved) { const r = document.createElement("button"); r.className = "link"; r.type = "button"; r.textContent = "remove"; r.onclick = () => { removed.add(p); drawKeys(); }; row.append(r); }
+      box.append(row);
+    });
+  }
+  async function openSettings() {
+    st = await window.attic.getSettings(); removed = new Set(); keyInputs = {};
+    tiers = st.tiers.map((t) => ({ ...t }));
+    $("snip").textContent = "http://127.0.0.1:" + st.port + "/v1";
+    $("encNote").hidden = st.encryptionAvailable; $("dlgErr").textContent = "";
+    drawTiers(); drawKeys(); $("dlg").showModal();
+  }
+  $("settingsBtn").onclick = openSettings;
+  if (location.hash === "#settings") openSettings();
+  $("cancel").onclick = () => $("dlg").close();
+  $("addTier").onclick = () => { tiers.push({ provider: tiers.at(-1)?.provider || "groq", model: "" }); drawTiers(); drawKeys(); };
+  $("save").onclick = async () => {
+    const keys = {};
+    for (const [p, inp] of Object.entries(keyInputs)) if (inp.value.trim()) keys[p] = inp.value.trim();
+    removed.forEach((p) => { if (!(p in keys)) keys[p] = null; });
+    $("save").disabled = true; $("dlgErr").textContent = "Restarting…"; $("dlgErr").classList.remove("err");
+    try {
+      const r = await window.attic.saveSettings({ tiers, keys });
+      if (r.ok) { $("dlg").close(); renderLadder([]); refresh(); } else { $("dlgErr").textContent = r.error; $("dlgErr").classList.add("err"); }
+    } catch (e) { $("dlgErr").textContent = e.message; $("dlgErr").classList.add("err"); }
+    $("save").disabled = false;
+  };
+}
+
+refresh(); setInterval(refresh, 3000);
+</script>
+</body>
+</html>

@@ -1,0 +1,68 @@
+{
+  "name": "attic",
+  "module": "src/index.ts",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "bun --hot src/index.ts",
+    "start": "bun src/index.ts",
+    "test": "bun test",
+    "verify": "bun check && bun test",
+    "typecheck": "bun check",
+    "bench": "bun bench.ts",
+    "app": "electron .",
+    "app:smoke": "ATTIC_SMOKE=1 electron .",
+    "build:proxy": "bun build --compile src/index.ts --outfile dist/attic-proxy",
+    "dist": "bun run build:proxy && electron-builder --mac dmg --arm64"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.4",
+    "electron": "^45.3.4",
+    "electron-builder": "^26.18.0",
+    "typescript": "^7.0.2"
+  },
+  "peerDependencies": {
+    "typescript": "^7"
+  },
+  "dependencies": {
+    "hono": "^4.13.19"
+  },
+  "main": "app/main.cjs",
+  "build": {
+    "appId": "com.attic.app",
+    "productName": "Attic",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "app/**",
+      "build/icon.png",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "dist/attic-proxy",
+        "to": "attic-proxy"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "identity": null,
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "icon": "build/icon.icns"
+    },
+    "dmg": {
+      "title": "Attic"
+    }
+  },
+  "version": "0.1.0",
+  "description": "Attic: cheap models first, frontier when it counts.",
+  "author": "Attic"
+}

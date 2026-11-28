@@ -1,0 +1,22 @@
+{
+  "_comment": "Which model plays which role. Edit the two strings to swap models; nothing else needs to change. Format is provider:model. Providers: groq, gemini, cerebras, anthropic.",
+  "roles": {
+    "cheap": "groq:openai/gpt-oss-20b",
+    "strong": "groq:openai/gpt-oss-120b"
+  },
+  "escalation": ["strong"],
+  "switch": {
+    "minOutputTokens": 1500,
+    "minOutputPriceRatio": 3
+  },
+  "gate": {
+    "enabled": true,
+    "minPriceRatio": 3,
+    "minSavingsPct": 15
+  },
+  "context": {
+    "mode": "diet",
+    "prevMaxChars": 12000,
+    "summaryChars": 240
+  }
+}

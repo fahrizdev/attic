@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="dark" />
+<title>Attic | Cheap AI first. Smart AI only if it fails.</title>
+<meta name="description" content="A Mac app that sends every AI request to your cheapest model, and switches to a stronger one mid-answer if it fails. OpenAI-compatible. Bring your own keys." />
+<meta property="og:type" content="website" />
+<meta property="og:title" content="Attic | Cheap AI first. Smart AI only if it fails." />
+<meta property="og:description" content="A Mac app that routes every AI request to your cheapest model and switches to a stronger one mid-answer if it fails." />
+<meta property="og:url" content="https://attic-site.vercel.app/" />
+<meta property="og:image" content="https://attic-site.vercel.app/og.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="Attic: Cheap AI first. Smart AI only if it fails." />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Attic | Cheap AI first. Smart AI only if it fails." />
+<meta name="twitter:description" content="A Mac app that routes every AI request to your cheapest model and switches to a stronger one mid-answer if it fails." />
+<meta name="twitter:image" content="https://attic-site.vercel.app/og.png" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ffffff'/%3E%3Cpath d='M16 6l8.500 19h-4.200l-1.600-3.800h-5.400L11.700 25H7.500z' fill='%2306070b'/%3E%3C/svg%3E" />
+<script>document.documentElement.classList.add("js");</script>
+<link rel="preload" href="fonts/hanken-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin />
+<style>
+  @font-face { font-family: "Hanken Grotesk"; font-style: normal; font-weight: 400 800; font-display: swap; src: url(fonts/hanken-grotesk-latin.woff2) format("woff2"); }
+  @font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 400 500; font-display: swap; src: url(fonts/jetbrains-mono-latin.woff2) format("woff2"); }
+  :root {
+    --bg: #06070b; --surface: #0b0d13; --surface-2: #10131b;
+    --line: rgba(255,255,255,.09); --line-strong: rgba(255,255,255,.18);
+    --text: #eceef4; --muted: #8e97ab; --faint: #7a8398;
+    --accent: #6ea0ff; --accent-ink: #9dbcff; --ok: #4fd1a1; --bad: #ff7a7f;
+    --sans: "Hanken Grotesk", -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 88px; background: var(--bg); }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 400 17px/1.6 var(--sans); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+  ::selection { background: var(--accent); color: #06070b; }
+  a { color: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+  h1, h2, h3, p, dl, dd, ul { margin: 0; padding: 0; }
+  h1, h2, h3 { text-wrap: balance; } p { text-wrap: pretty; }
+  .wrap { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
+  code, .mono { font-family: var(--mono); }
+
+  /* ambient ground */
+  .ambient { position: absolute; inset: 0 0 auto 0; height: 980px; overflow: hidden; pointer-events: none; z-index: 0; }
+  .ambient::before { content: ""; position: absolute; left: 50%; top: -420px; width: 1300px; height: 900px; transform: translateX(-50%); background: radial-gradient(closest-side, rgba(86,128,255,.42), rgba(86,128,255,.1) 55%, transparent 75%); }
+  .layer { position: relative; z-index: 1; }
+
+  /* nav */
+  .bar { position: sticky; top: 0; z-index: 30; border-bottom: 1px solid transparent; transition: background .25s, border-color .25s; }
+  .bar.stuck { background: rgba(6,7,11,.86); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-color: var(--line); }
+  .bar .wrap { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; min-height: 64px; }
+  .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 19px; letter-spacing: -.02em; text-decoration: none; min-height: 44px; }
+  .brand svg { display: block; }
+  .links { display: flex; gap: 6px; }
+  .links a { padding: 10px 14px; border-radius: 8px; font-size: 15px; font-weight: 500; text-decoration: none; color: var(--muted); transition: color .2s; }
+  .links a:hover { color: var(--text); }
+  .right { justify-self: end; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 46px; padding: 0 20px; border-radius: 10px; font: 600 16px var(--sans); text-decoration: none; cursor: pointer; border: 1px solid transparent; transition: background .2s, border-color .2s, color .2s; white-space: nowrap; }
+  .btn.primary { background: #fff; color: #06070b; } .btn.primary:hover { background: #d9dfee; }
+  .btn.secondary { background: transparent; color: var(--text); border-color: var(--line-strong); } .btn.secondary:hover { border-color: var(--text); }
+  .btn.sm { height: 40px; padding: 0 16px; font-size: 15px; }
+
+  /* hero */
+  .hero { padding: 88px 0 56px; text-align: center; }
+  h1 { font-family: var(--sans); font-weight: 800; font-size: clamp(44px, 7.4vw, 92px); line-height: .98; letter-spacing: -.04em; }
+  h1 span { display: block; } h1 span + span { color: var(--muted); }
+  .sub { font-size: clamp(18px, 2vw, 21px); color: var(--muted); max-width: 33em; margin: 28px auto 36px; }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+  .trust { display: flex; flex-wrap: wrap; gap: 8px 22px; justify-content: center; margin-top: 30px; font-size: 14.5px; color: var(--muted); }
+  .trust span { display: inline-flex; align-items: center; gap: 8px; } .trust svg { color: var(--ok); flex: none; }
+
+  /* product window (real app UI, sample data) */
+  .preview { padding: 0 0 24px; }
+  .frame { position: relative; border-radius: 16px; padding: 1px; background: linear-gradient(180deg, rgba(255,255,255,.28), rgba(255,255,255,.06) 40%, rgba(255,255,255,.1)); }
+  .win { border-radius: 15px; overflow: hidden; background: #fff; color: #0b0c0e; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif; font-size: 14px; line-height: 1.5; }
+  .chrome { display: flex; align-items: center; gap: 8px; padding: 12px 16px; background: #f4f5f7; border-bottom: 1px solid #e5e7eb; }
+  .chrome i { width: 11px; height: 11px; border-radius: 50%; background: #d3d6dc; } .chrome b { flex: 1; text-align: center; font-weight: 500; font-size: 13px; color: #5b6168; margin-right: 38px; }
+  .app { padding: 22px 24px 26px; }
+  .app-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-bottom: 16px; margin-bottom: 16px; border-bottom: 1px solid #e5e7eb; }
+  .app-title { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 600; letter-spacing: -.02em; } .app-title i { width: 8px; height: 8px; border-radius: 50%; background: #167a45; }
+  .ladder { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #5b6168; flex-wrap: wrap; }
+  .pill { font: 12.5px var(--mono); padding: 2px 8px; border-radius: 4px; white-space: nowrap; } .p0 { background: rgba(11,12,14,.06); color: #0b0c0e; } .p1 { background: rgba(43,80,230,.1); color: #2b50e6; }
+  .band { display: grid; grid-template-columns: repeat(6, 1fr); gap: 1px; background: #e5e7eb; border: 1px solid #e5e7eb; border-radius: 6px; overflow: hidden; margin-bottom: 16px; }
+  .band div { background: #fff; padding: 12px 14px; } .band small { display: block; color: #5b6168; font-size: 12.5px; } .band b { display: block; font-size: 22px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; } .band em { display: block; font-style: normal; color: #5b6168; font-size: 12.5px; } .band .good { color: #167a45; }
+  .tbl { border: 1px solid #e5e7eb; border-radius: 6px; padding: 14px 16px 6px; }
+  .tbl-title { margin: 0 0 10px; font-size: 13px; font-weight: 600; }
+  .row { display: grid; grid-template-columns: 76px 1.5fr 2fr 1.7fr 56px 62px; gap: 12px; align-items: start; padding: 10px 0; border-top: 1px solid #e5e7eb; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .row > span:nth-child(3) { white-space: nowrap; text-align: left; } .row .lat, .row .cost { text-align: right; }
+  .row.head { border-top: 0; padding-top: 0; color: #5b6168; font-size: 12.5px; }
+  .row .arrow { color: #5b6168; margin: 0 4px; } .row .why { color: #5b6168; font-size: 12.5px; } .row .why.bad { color: #b42318; }
+  .js .row.stream { opacity: 0; transform: translateY(6px); transition: opacity .45s ease, transform .45s ease; } .js .row.stream.in { opacity: 1; transform: none; }
+  .row .p1.late { opacity: 0; transition: opacity .35s ease; } .row.in .p1.late.on { opacity: 1; }
+  .sample { margin: 12px 4px 0; font-size: 12.5px; color: var(--faint); text-align: center; }
+
+  /* sections */
+  section { padding: 112px 0 0; }
+  .sec-head { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 48px; align-items: end; padding-top: 28px; border-top: 1px solid var(--line); margin-bottom: 48px; }
+  h2 { font-family: var(--sans); font-weight: 700; font-size: clamp(30px, 4vw, 48px); line-height: 1.04; letter-spacing: -.035em; }
+  .lead { color: var(--muted); font-size: 18px; max-width: 34em; }
+
+  /* how: three bordered cells with a tiny proof visual each */
+  .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--surface); }
+  .step { padding: 28px 28px 30px; } .step + .step { border-left: 1px solid var(--line); }
+  .viz { height: 96px; margin-bottom: 22px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); padding: 14px; display: flex; flex-direction: column; justify-content: center; gap: 8px; font: 12.5px/1.4 var(--mono); color: var(--muted); overflow: hidden; }
+  .viz .k { color: var(--accent-ink); } .viz .ok { color: var(--ok); } .viz .bad { color: var(--bad); }
+  .bar-line { height: 6px; border-radius: 3px; background: rgba(255,255,255,.14); } .bar-line.b { background: var(--accent); }
+  .bars { display: flex; gap: 4px; align-items: center; } .bars i { height: 6px; border-radius: 3px; background: rgba(255,255,255,.2); } .bars .c { background: var(--bad); width: 8px; } .bars .s { background: var(--accent); }
+  .step h3 { font: 600 21px/1.2 var(--sans); letter-spacing: -.02em; margin-bottom: 8px; } .step p { color: var(--muted); font-size: 16px; }
+  .fails { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; align-items: center; color: var(--muted); font-size: 15px; }
+  .fails span.t { padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: 999px; color: var(--text); font-size: 14px; }
+
+  /* savings estimator */
+  .est { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--surface); }
+  .est-in { padding: 32px; display: flex; flex-direction: column; gap: 26px; }
+  .est-in label, .est-in .lbl { display: block; font-weight: 600; font-size: 16px; margin-bottom: 8px; }
+  .est-in .hint { display: block; color: var(--faint); font-size: 14px; font-weight: 400; margin-top: 6px; }
+  .est input[type=number], .est select { width: 100%; height: 48px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--bg); color: var(--text); font: 500 17px var(--mono); }
+  .est select { font-family: var(--sans); font-size: 16px; }
+  .est input[type=range] { width: 100%; accent-color: var(--accent); height: 28px; }
+  .est .rng { display: flex; justify-content: space-between; align-items: baseline; }
+  .est .rng output { font: 500 17px var(--mono); color: var(--accent-ink); }
+  .est-out { padding: 32px; border-left: 1px solid var(--line); background: var(--surface-2); display: flex; flex-direction: column; justify-content: center; gap: 6px; }
+  .est-out small { color: var(--muted); font-size: 14.5px; }
+  .est-big { font: 800 clamp(40px, 5vw, 60px)/1 var(--sans); letter-spacing: -.04em; color: var(--ok); font-variant-numeric: tabular-nums; }
+  .est-big.none { color: var(--muted); }
+  .est-split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 18px 0 14px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .est-split b { display: block; font: 500 20px var(--mono); font-variant-numeric: tabular-nums; }
+  .est-note { font-size: 14px; color: var(--faint); }
+  .est-note + .est-note { margin-top: 8px; }
+
+  /* workflows: list left, panel right */
+  .wf { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--surface); }
+  .wf-tabs { border-right: 1px solid var(--line); display: flex; flex-direction: column; }
+  .wf-tab { text-align: left; padding: 20px 24px; background: transparent; border: 0; border-bottom: 1px solid var(--line); color: var(--muted); font: 600 17px/1.3 var(--sans); cursor: pointer; min-height: 64px; transition: background .2s, color .2s; }
+  .wf-tab:last-child { border-bottom: 0; } .wf-tab:hover { color: var(--text); }
+  .wf-tab[aria-selected=true] { background: var(--surface-2); color: var(--text); }
+  .wf-panel { padding: 32px 32px 34px; min-height: 340px; }
+  .wf-panel h3 { font: 600 24px/1.2 var(--sans); letter-spacing: -.025em; margin-bottom: 10px; } .wf-panel p { color: var(--muted); max-width: 36em; margin-bottom: 22px; }
+  pre { margin: 0; padding: 18px 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); font: 14px/1.75 var(--mono); overflow-x: auto; color: #cfd6e6; } pre .c { color: var(--faint); } pre .k { color: var(--accent-ink); } pre .s { color: #8fe0bf; }
+
+  /* security: statement left, fact rows right */
+  .sec-list { border-top: 1px solid var(--line); } .sec-list li { list-style: none; display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 24px; padding: 20px 0; border-bottom: 1px solid var(--line); }
+  .sec-list b { font-weight: 600; } .sec-list span { color: var(--muted); }
+  .works { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; align-items: center; } .works-label { width: 100%; color: var(--muted); font-size: 15px; }
+  .prov { display: inline-flex; align-items: center; gap: 10px; padding: 10px 16px; border: 1px solid var(--line-strong); border-radius: 10px; font-weight: 600; font-size: 16px; }
+  .prov small { font: 500 12.5px var(--mono); color: var(--muted); } .prov.ok small { color: var(--ok); }
+
+  .limits { border-top: 1px solid var(--line); } .limits li { list-style: none; padding: 18px 0; border-bottom: 1px solid var(--line); color: var(--muted); max-width: 52em; } .limits b { color: var(--text); font-weight: 600; }
+
+  details { border-top: 1px solid var(--line); padding: 10px 0; } details:last-of-type { border-bottom: 1px solid var(--line); }
+  summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 48px; font-weight: 600; font-size: 19px; } summary::-webkit-details-marker { display: none; }
+  summary::after { content: "+"; font: 400 26px/1 var(--sans); color: var(--muted); } details[open] summary::after { content: "−"; }
+  details p { color: var(--muted); padding: 0 0 12px; max-width: 46em; }
+
+  .final { text-align: center; padding: 128px 0 0; }
+  .final h2 { max-width: 16em; margin: 0 auto 30px; font-size: clamp(34px, 5vw, 60px); }
+  .toast { position: fixed; left: 50%; bottom: 24px; z-index: 40; transform: translate(-50%, 12px); max-width: calc(100vw - 32px); padding: 12px 18px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface-2); color: var(--text); font-size: 15px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  footer { margin-top: 112px; border-top: 1px solid var(--line); padding: 30px 0 44px; color: var(--faint); font-size: 14.5px; }
+  footer .wrap { display: flex; justify-content: space-between; align-items: center; gap: 16px 32px; flex-wrap: wrap; }
+  footer .fl { display: flex; align-items: baseline; gap: 14px; }
+  footer .fl strong { color: var(--text); font-weight: 600; letter-spacing: -.01em; }
+  footer .fn { display: flex; gap: 28px; flex-wrap: wrap; }
+  footer .fn a { color: inherit; text-decoration: none; transition: color .15s; }
+  footer .fn a:hover { color: var(--text); }
+
+  .js .rv { opacity: 0; transform: translateY(14px); transition: opacity .6s ease, transform .6s ease; } .js .rv.in { opacity: 1; transform: none; }
+
+  @media (max-width: 900px) {
+    .bar .wrap { grid-template-columns: 1fr auto; row-gap: 0; min-height: 56px; } .btn.sm { height: 44px; }
+    .links { grid-column: 1 / -1; order: 3; justify-content: flex-start; overflow-x: auto; padding-bottom: 6px; margin-left: -10px; gap: 0; }
+    .links a { white-space: nowrap; padding: 12px 10px; font-size: 14.5px; }
+    .hero { padding: 52px 0 40px; }
+    .sec-head { grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; } section { padding-top: 80px; }
+    .steps { grid-template-columns: minmax(0, 1fr); } .step + .step { border-left: 0; border-top: 1px solid var(--line); }
+    .wf { grid-template-columns: minmax(0, 1fr); } .wf-tabs { border-right: 0; border-bottom: 1px solid var(--line); flex-direction: row; overflow-x: auto; } .wf-tab { border-bottom: 0; border-right: 1px solid var(--line); white-space: nowrap; padding: 16px 18px; min-height: 56px; } .wf-tab[aria-selected=true] { box-shadow: inset 0 -1px 0 var(--accent); }
+    .wf-panel { padding: 24px 20px 26px; min-height: 0; }
+    .sec-list li { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+    .est { grid-template-columns: minmax(0, 1fr); } .est-in, .est-out { padding: 24px 20px; } .est-out { border-left: 0; border-top: 1px solid var(--line); }
+    .band { grid-template-columns: repeat(2, 1fr); } .app { padding: 16px; }
+    .row.head { display: none; } .row { grid-template-columns: 64px minmax(0, 1fr); row-gap: 6px; } .row > span:nth-child(3) { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 0; } .row .why { grid-column: 2; } .row .lat, .row .cost { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .js .rv, .js .row.stream { opacity: 1; transform: none; transition: none; } .row .p1.late { opacity: 1; transition: none; } .btn, .bar, .toast { transition: none; } }
+</style>
+</head>
+<body>
+
+<div class="ambient" aria-hidden="true"></div>
+
+<header class="bar layer" id="bar">
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="Attic home"><svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#fff"/><path d="M16 6l8.500 19h-4.200l-1.600-3.800h-5.400L11.700 25H7.500z" fill="#06070b"/></svg>Attic</a>
+    <nav class="links" aria-label="Main"><a href="#how">How it works</a><a href="#estimate">Savings</a><a href="#workflows">Workflows</a><a href="#security">Security</a><a href="#faq">FAQ</a></nav>
+    <div class="right"><a class="btn primary sm" href="#waitlist" data-waitlist>Join waitlist</a></div>
+  </div>
+</header>
+
+<main id="top" class="layer">
+  <div class="hero">
+    <div class="wrap">
+      <h1><span>Most AI requests are easy.</span><span>You're paying for hard ones.</span></h1>
+      <p class="sub">Attic sends every request to your cheapest model first. If it fails, a stronger model finishes the answer in the same stream. You change one line of code.</p>
+      <div class="cta"><a class="btn primary" href="#waitlist" data-waitlist>Join waitlist</a><a class="btn secondary" href="#how">See how it works</a></div>
+      <div class="trust" aria-label="At a glance">
+        <span><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.500l3.200 3L13 4.500"/></svg>Working today: 108 tests, live runs on Groq</span>
+        <span><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.500l3.200 3L13 4.500"/></svg>Bring your own keys</span>
+        <span><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.500l3.200 3L13 4.500"/></svg>Runs on your Mac</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="preview">
+    <div class="wrap">
+      <div class="frame" role="img" aria-label="The Attic app dashboard with sample data: stats and a request log where one request starts on the cheap model and finishes on the smart model">
+        <div class="win">
+          <div class="chrome"><i></i><i></i><i></i><b>Attic · sample data</b></div>
+          <div class="app">
+            <div class="app-head">
+              <div class="app-title"><i></i>Attic</div>
+              <div class="ladder">Tiers, cheapest first: <span class="pill p0">gpt-oss-20b</span> → <span class="pill p1">gpt-oss-120b</span></div>
+            </div>
+            <div class="band">
+              <div><small>Requests</small><b>1,284</b><em>none failed</em></div>
+              <div><small>Handoffs</small><b>187</b><em>15% needed a bigger model</em></div>
+              <div><small>Cost</small><b>$0.54</b><em>from reported tokens</em></div>
+              <div><small>Saved (est.)</small><b class="good">53%</b><em>vs. always gpt-oss-120b, listed price</em></div>
+              <div><small>Tokens</small><b>1.9M</b><em>as reported by the providers</em></div>
+              <div><small>Avg latency</small><b>1.21 s</b><em>first token 312 ms</em></div>
+            </div>
+            <div class="tbl" id="tbl">
+              <div class="tbl-title">Recent requests</div>
+              <div class="row head"><span>Time</span><span>Prompt</span><span>Path</span><span class="why">Why escalated</span><span class="lat">Latency</span><span class="cost">Cost</span></div>
+              <div class="row stream"><span>09:41:18</span><span>Summarize this support ticket</span><span><span class="pill p0">gpt-oss-20b</span></span><span class="why">none</span><span class="lat">0.84 s</span><span class="cost">$0.0003</span></div>
+              <div class="row stream"><span>09:41:15</span><span>Explain hash map collisions</span><span><span class="pill p0">gpt-oss-20b</span><span class="arrow">→</span><span class="pill p1 late on">gpt-oss-120b</span></span><span class="why bad">stall: no token for 800 ms</span><span class="lat">1.97 s</span><span class="cost">$0.0011</span></div>
+              <div class="row stream"><span>09:41:11</span><span>Extract fields as JSON</span><span><span class="pill p0">gpt-oss-20b</span></span><span class="why">none</span><span class="lat">1.12 s</span><span class="cost">$0.0004</span></div>
+              <div class="row stream"><span>09:41:06</span><span>Rewrite this paragraph</span><span><span class="pill p0">gpt-oss-20b</span></span><span class="why">none</span><span class="lat">0.91 s</span><span class="cost">$0.0003</span></div>
+              <div class="row stream"><span>09:40:58</span><span>Classify sentiment of a review</span><span><span class="pill p0">gpt-oss-20b</span></span><span class="why">none</span><span class="lat">0.62 s</span><span class="cost">$0.0001</span></div>
+              <div class="row stream"><span>09:40:52</span><span>Draft a refund reply</span><span><span class="pill p0">gpt-oss-20b</span></span><span class="why">none</span><span class="lat">1.48 s</span><span class="cost">$0.0004</span></div>
+              <div class="row stream"><span>09:40:47</span><span>Extract invoice totals as JSON</span><span><span class="pill p0">gpt-oss-20b</span><span class="arrow">→</span><span class="pill p1 late on">gpt-oss-120b</span></span><span class="why bad">invalid JSON: missing "total"</span><span class="lat">2.31 s</span><span class="cost">$0.0012</span></div>
+              <div class="row stream"><span>09:40:41</span><span>Translate this email to Spanish</span><span><span class="pill p0">gpt-oss-20b</span></span><span class="why">none</span><span class="lat">1.05 s</span><span class="cost">$0.0003</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="sample">Sample data. The window shows the real app layout.</p>
+    </div>
+  </div>
+
+  <section id="how">
+    <div class="wrap">
+      <div class="sec-head rv"><h2>How it works</h2><p class="lead">Point your app at Attic. Everything else happens in the stream.</p></div>
+      <div class="steps rv">
+        <div class="step"><div class="viz"><span><span class="k">base_url</span> = "localhost:3000/v1"</span><span>POST /v1/chat/completions</span></div><h3>Your request comes in</h3><p>A normal OpenAI-style request. One line changes in your code.</p></div>
+        <div class="step"><div class="viz"><span>tier 1 · cheap model</span><div class="bars"><i style="width:22%"></i><i style="width:16%"></i><i style="width:26%"></i><i style="width:14%"></i></div></div><h3>The cheap model answers</h3><p>The answer streams from your cheapest model first.</p></div>
+        <div class="step"><div class="viz"><span><span class="bad">tier 1 stalled</span> → <span class="ok">tier 2</span></span><div class="bars"><i style="width:30%"></i><i class="c"></i><i class="s" style="width:50%"></i></div></div><h3>If it fails, a smart one finishes</h3><p>A stronger model continues mid-sentence, in the same stream.</p></div>
+      </div>
+      <div class="fails rv"><span>What counts as a failure:</span><span class="t">Stall</span><span class="t">Error</span><span class="t">Cut off</span><span class="t">Repeating</span><span class="t">Garbled</span><span class="t">Invalid JSON</span></div>
+    </div>
+  </section>
+
+  <section id="estimate">
+    <div class="wrap">
+      <div class="sec-head rv"><h2>Estimate your savings</h2><p class="lead">Three numbers, a rough answer. Nothing leaves your browser.</p></div>
+      <form class="est rv" id="est" onsubmit="return false">
+        <div class="est-in">
+          <div><label for="e-spend">Your monthly spend on one model</label><input id="e-spend" type="number" inputmode="decimal" min="0" step="50" value="1000" /><span class="hint">US dollars, what you pay today if every request goes to your main model.</span></div>
+          <div><label for="e-ratio">How much cheaper is your cheap tier?</label>
+            <select id="e-ratio">
+              <option value="0.05">~20x cheaper (5% of price)</option>
+              <option value="0.1" selected>~10x cheaper (10%)</option>
+              <option value="0.25">~4x cheaper (25%)</option>
+              <option value="0.5">~2x cheaper (50%)</option>
+            </select><span class="hint">Compare list prices per token of the two models you would use.</span></div>
+          <div><div class="rng"><span class="lbl">Requests that escalate</span><output id="e-hv" for="e-h">15%</output></div><input id="e-h" type="range" min="0" max="60" step="1" value="15" aria-label="Share of requests that escalate to the stronger model" /><span class="hint">The share where the cheap model fails and the strong one finishes. Measure this on your own prompts. 15% is only a placeholder.</span></div>
+        </div>
+        <div class="est-out" aria-live="polite">
+          <small>Estimated saving per month</small>
+          <div class="est-big" id="e-save">$0</div>
+          <small id="e-pct">0% less than today</small>
+          <div class="est-split"><div><small>Today</small><b id="e-now">$0</b></div><div><small>With Attic</small><b id="e-new">$0</b></div></div>
+          <p class="est-note">Math: new cost = spend × (cheap price share + escalation rate). Every escalated request is charged for the failed cheap attempt and the full strong answer, so this leans conservative.</p>
+          <p class="est-note"><b>This assumes the cheap model's answers are good enough for your task.</b> Attic catches failures, not wrong answers. It is an estimate, not a bill or a guarantee.</p>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <section id="workflows">
+    <div class="wrap">
+      <div class="sec-head rv"><h2>Workflows</h2><p class="lead">The same one-line change, used four ways.</p></div>
+      <div class="wf rv">
+        <div class="wf-tabs" role="tablist" aria-label="Workflows">
+          <button class="wf-tab" role="tab" id="t0" aria-controls="p0" aria-selected="true">Chat apps</button>
+          <button class="wf-tab" role="tab" id="t1" aria-controls="p0" aria-selected="false" tabindex="-1">Structured output</button>
+          <button class="wf-tab" role="tab" id="t2" aria-controls="p0" aria-selected="false" tabindex="-1">Local development</button>
+          <button class="wf-tab" role="tab" id="t3" aria-controls="p0" aria-selected="false" tabindex="-1">Audit every request</button>
+        </div>
+        <div class="wf-panel" role="tabpanel" id="p0" aria-labelledby="t0" tabindex="0"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="security">
+    <div class="wrap">
+      <div class="sec-head rv"><h2>Your keys and prompts stay on your Mac</h2><p class="lead">Attic has no cloud. It runs locally and talks only to the providers you choose.</p></div>
+      <ul class="sec-list rv">
+        <li><b>Local only</b><span>The proxy listens on 127.0.0.1. Other machines on your network can't reach it.</span></li>
+        <li><b>Keys in the Keychain</b><span>Your provider API keys are stored encrypted with the macOS Keychain. The app window can see that a key is saved, but never the key itself.</span></li>
+        <li><b>No cross-site calls</b><span>Requests from other websites and non-loopback hosts are refused, so a page you visit can't spend your keys.</span></li>
+        <li><b>Direct to providers</b><span>Prompts go straight from your Mac to the providers you configure. There's no Attic server in between.</span></li>
+        <li><b>A local log</b><span>The request log is a file on your machine. You can read it, and you can delete it.</span></li>
+      </ul>
+      <div class="works rv"><span class="works-label">Providers. Bring your own keys:</span><span class="prov ok">Groq <small>tested</small></span><span class="prov ok">Ollama <small>tested</small></span><span class="prov">Gemini <small>untested</small></span><span class="prov">Cerebras <small>untested</small></span><span class="prov">Anthropic <small>untested</small></span></div>
+    </div>
+  </section>
+
+  <section id="limits">
+    <div class="wrap">
+      <div class="sec-head rv"><h2>Known limits</h2><p class="lead">Read these before you rely on it.</p></div>
+      <ul class="limits rv">
+        <li><b>A handoff can read slightly differently.</b> A second model can't resume the first one's reasoning. Attic resumes on a word boundary and trims overlap, but style can shift.</li>
+        <li><b>It catches failures, not wrong answers.</b> Refusals are deliberately not escalated.</li>
+        <li><b>Savings are estimates, not a bill.</b> Your cost uses the tokens each provider reports, at its listed price. The comparison assumes the strongest model would use the same number of tokens. List prices can change.</li>
+        <li><b>JSON mode isn't streamed.</b> Attic validates the whole answer first, then sends it.</li>
+        <li><b>No tool calling or image input yet.</b> Attic handles text chat completions only, so agents that call tools won't work through it today.</li>
+        <li><b>Live-tested so far:</b> token counts were checked against real Groq responses only. Other providers' usage reports are covered by tests, not yet by live runs.</li>
+        <li><b>Mac only for now.</b> The app isn't published yet.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="wrap">
+      <div class="sec-head rv"><h2>FAQ</h2></div>
+      <div class="rv">
+        <details><summary>Does Attic see my prompts?</summary><p>No. Attic runs on your Mac and sends requests straight to the providers you set up. The request log is a local file.</p></details>
+        <details><summary>What does it cost?</summary><p>There's no pricing yet. You pay your providers directly, with your own keys.</p></details>
+        <details><summary>Does it work with streaming?</summary><p>Yes. It speaks the OpenAI streaming format. The stream continues on the next model without your client having to retry.</p></details>
+        <details><summary>Does it support tool calling and agents?</summary><p>Not yet. Today Attic handles text chat completions, including streaming and JSON mode. Tool calling is the next thing on the list.</p></details>
+        <details><summary>When can I use it?</summary><p>Join the waitlist and we'll tell you when the Mac app is ready.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <div class="final" id="waitlist">
+    <div class="wrap rv">
+      <h2>Easy requests should cost almost nothing. With Attic, they do.</h2>
+      <div class="cta"><a class="btn primary" href="#waitlist" data-waitlist>Join waitlist</a><button class="btn secondary" id="copySetup" type="button">Copy the one-line setup</button></div>
+    </div>
+  </div>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<footer class="layer"><div class="wrap"><span class="fl"><strong>Attic</strong><span>© 2026</span></span><nav class="fn" aria-label="Footer"><a href="#how">How it works</a><a href="#limits">Limits</a><a href="#faq">FAQ</a><a href="#waitlist">Join the waitlist</a></nav></div></footer>
+
+<script>
+  // Set this to your hosted waitlist form (Tally, Formspree, Google Form...). Until then the buttons say the waitlist isn't open yet.
+  const WAITLIST_URL = "https://tally.so/r/xVDlMr";
+
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const $ = (id) => document.getElementById(id);
+  const toast = $("toast");
+
+  // sticky bar gets a hairline once you scroll
+  const bar = $("bar");
+  const onScroll = () => bar.classList.toggle("stuck", scrollY > 8);
+  addEventListener("scroll", onScroll, { passive: true }); onScroll();
+
+  // waitlist buttons: real links to the hosted form when it is set, otherwise a friendly "not open yet" toast
+  document.querySelectorAll("[data-waitlist]").forEach((a) => {
+    if (WAITLIST_URL) { a.href = WAITLIST_URL; a.target = "_blank"; a.rel = "noopener noreferrer"; return; }
+    a.addEventListener("click", (e) => {
+      e.preventDefault();
+      toast.textContent = "The waitlist isn't open yet. Check back soon.";
+      toast.classList.add("show");
+      clearTimeout(toast._t); toast._t = setTimeout(() => toast.classList.remove("show"), 4200);
+    });
+  });
+
+  // copy setup line
+  $("copySetup").addEventListener("click", async (e) => {
+    const b = e.currentTarget, label = b.textContent;
+    try { await navigator.clipboard.writeText('base_url="http://localhost:3000/v1"'); b.textContent = "Copied"; } catch { b.textContent = "Press Cmd+C"; }
+    setTimeout(() => (b.textContent = label), 1600);
+  });
+
+  // reveal on scroll (content is visible by default if JS fails)
+  const rv = document.querySelectorAll(".rv");
+  if (reduce || !("IntersectionObserver" in window)) rv.forEach((e) => e.classList.add("in"));
+  else { const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: 0.1 }); rv.forEach((e) => io.observe(e)); }
+
+  // the one authored moment: the request log fills in, the handoff row lights up
+  (function () {
+    const rows = [...document.querySelectorAll("#tbl .row.stream")];
+    const go = () => rows.forEach((r, i) => setTimeout(() => r.classList.add("in"), reduce ? 0 : 450 + i * 520));
+    if (reduce || !("IntersectionObserver" in window)) return rows.forEach((r) => r.classList.add("in"));
+    new IntersectionObserver(([e], o) => { if (e.isIntersecting) { o.disconnect(); go(); } }, { threshold: 0.25 }).observe($("tbl"));
+  })();
+
+  // savings estimator (pure math in the browser, nothing is sent anywhere)
+  (function () {
+    const spend = $("e-spend"), ratio = $("e-ratio"), h = $("e-h");
+    const money = (n) => n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: n < 100 ? 2 : 0 });
+    function calc() {
+      const s = Math.max(0, parseFloat(spend.value) || 0), r = parseFloat(ratio.value), e = h.value / 100;
+      const now = s, next = s * (r + e), saved = now - next, big = $("e-save");
+      $("e-hv").textContent = h.value + "%";
+      $("e-now").textContent = money(now); $("e-new").textContent = money(next);
+      if (saved > 0.005 && now > 0) { big.textContent = money(saved); big.classList.remove("none"); $("e-pct").textContent = Math.round((saved / now) * 100) + "% less than today"; }
+      else { big.textContent = now > 0 ? "None" : "—"; big.classList.add("none"); $("e-pct").textContent = now > 0 ? "At these numbers escalation eats the saving" : "Enter your monthly spend"; }
+    }
+    [spend, ratio, h].forEach((el) => el.addEventListener("input", calc)); calc();
+  })();
+
+  // workflows tabs
+  (function () {
+    const data = [
+      { h: "Chat apps", p: "Point your OpenAI client at Attic for chat completions. Requests start cheap and escalate only when the stream fails. Tool calling is not supported yet.", c: '<span class="c"># Python</span>\nclient = OpenAI(<span class="k">base_url</span>=<span class="s">"http://localhost:3000/v1"</span>)\n\n<span class="c"># Nothing else changes. Streaming works as before.</span>\nstream = client.chat.completions.create(\n  model=<span class="s">"any"</span>, messages=msgs, stream=<span class="k">True</span>,\n)' },
+      { h: "Structured output", p: "Ask for JSON. Attic validates each answer before sending it. Invalid output is discarded and the next tier starts fresh.", c: 'client.chat.completions.create(\n  messages=msgs,\n  <span class="k">response_format</span>={<span class="s">"type"</span>: <span class="s">"json_object"</span>},\n)\n<span class="c"># Invalid output is discarded; the next tier starts fresh.</span>\n<span class="c"># Answers are validated first, so they arrive in one piece.</span>' },
+      { h: "Local development", p: "Use a local Ollama model as the cheap tier. No key and no network for the first attempt; a hosted model only if it fails.", c: '<span class="c"># Example setup in the Attic app</span>\nTier 1   <span class="s">ollama</span>   <span class="c">a model you have pulled locally</span>\nTier 2   <span class="s">groq</span>     openai/gpt-oss-120b' },
+      { h: "Audit every request", p: "A local log shows which model answered, why a request escalated, how long it took, and an estimated cost.", c: '<span class="c"># Sample data</span>\n09:41:15  gpt-oss-20b → gpt-oss-120b  <span class="k">stall: no token for 800 ms</span>  1.97 s  $0.0011\n09:41:11  gpt-oss-20b                  none                           1.12 s  $0.0004' },
+    ];
+    const tabs = [...document.querySelectorAll(".wf-tab")], panel = $("p0");
+    function show(i) {
+      tabs.forEach((t, j) => { t.setAttribute("aria-selected", j === i); t.tabIndex = j === i ? 0 : -1; });
+      panel.setAttribute("aria-labelledby", "t" + i);
+      const d = data[i]; panel.innerHTML = "<h3></h3><p></p><pre></pre>";
+      panel.querySelector("h3").textContent = d.h; panel.querySelector("p").textContent = d.p; panel.querySelector("pre").innerHTML = d.c;
+    }
+    tabs.forEach((t, i) => {
+      t.addEventListener("click", () => show(i));
+      t.addEventListener("keydown", (e) => {
+        const horizontal = matchMedia("(max-width: 900px)").matches;
+        const next = e.key === (horizontal ? "ArrowRight" : "ArrowDown"), prev = e.key === (horizontal ? "ArrowLeft" : "ArrowUp");
+        if (next || prev) { e.preventDefault(); const n = (i + (next ? 1 : tabs.length - 1)) % tabs.length; tabs[n].focus(); show(n); }
+      });
+    });
+    show(0);
+  })();
+</script>
+</body>
+</html>

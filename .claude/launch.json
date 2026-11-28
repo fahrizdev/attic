@@ -1,0 +1,55 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "attic-mock",
+      "runtimeExecutable": "bun",
+      "runtimeArgs": [
+        "src/index.ts"
+      ],
+      "port": 3055,
+      "env": {
+        "PORT": "3055",
+        "ATTIC_TIERS": "",
+        "ATTIC_PRIMARY": "mock",
+        "ATTIC_FALLBACK": "mock",
+        "ATTIC_MOCK_ROLES": "1",
+        "ATTIC_DB": ":memory:"
+      }
+    },
+    {
+      "name": "attic-live",
+      "runtimeExecutable": "bun",
+      "runtimeArgs": [
+        "src/index.ts"
+      ],
+      "port": 3056,
+      "env": {
+        "PORT": "3056",
+        "ATTIC_DB": ":memory:"
+      }
+    },
+    {
+      "name": "attic-site",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-m", "http.server", "3060", "--directory", "site"],
+      "port": 3060
+    },
+    {
+      "name": "attic-demo-mock",
+      "runtimeExecutable": "bun",
+      "runtimeArgs": [
+        "src/index.ts"
+      ],
+      "port": 3057,
+      "env": {
+        "PORT": "3057",
+        "ATTIC_TIERS": "",
+        "ATTIC_PRIMARY": "mock",
+        "ATTIC_FALLBACK": "mock",
+        "ATTIC_DEMO": "1",
+        "ATTIC_DEMO_PER_IP": "4"
+      }
+    }
+  ]
+}

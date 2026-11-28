@@ -1,0 +1,1125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="dark" />
+<title>Attic</title>
+<style>
+  :root {
+    --bg: #191919; --side: #141414; --elev: #242424; --pill: #2b2b2b; --hover: rgba(255,255,255,.06);
+    --line: rgba(255,255,255,.08); --line-strong: rgba(255,255,255,.14);
+    --ink: #ececec; --muted: #8e8e93;
+    --accent: #34d399; /* the one accent: savings percentages and local-model dots only */
+    --bad: #f87171;
+    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", sans-serif;
+    --mono: "SF Mono", ui-monospace, monospace;
+    /* one hue per model, in order of first appearance: [ink, tint]. None are green: emerald is reserved. */
+    --m0: #b4b4b8; --m0w: rgba(255,255,255,.07);
+    --m1: #8ab4ff; --m1w: rgba(138,180,255,.11);
+    --m2: #e8b872; --m2w: rgba(232,184,114,.11);
+    --m3: #c4a3f5; --m3w: rgba(196,163,245,.11);
+    --m4: #f09aa8; --m4w: rgba(240,154,168,.11);
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 400 15px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
+  ::selection { background: rgba(255,255,255,.25); color: #fff; }
+  :focus-visible { outline: 2px solid rgba(255,255,255,.4); outline-offset: 2px; border-radius: 6px; }
+  button { font: 500 13px var(--sans); }
+  .mono { font-family: var(--mono); }
+
+  .app { display: flex; flex-direction: column; height: 100%; }
+  header.top { flex: none; height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 14px; background: var(--bg); }
+  .tl, .tr { display: flex; align-items: center; gap: 4px; }
+  .tr { gap: 12px; }
+  .ibtn { width: 30px; height: 30px; border: 0; background: none; color: var(--muted); border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
+  .ibtn:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
+  .ibtn:disabled { opacity: .35; cursor: default; }
+  .ibtn svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: #d0d0d4; } .dot.off { background: var(--bad); }
+  .ghost { height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line-strong); background: transparent; color: var(--ink); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
+  .ghost:hover { background: var(--hover); }
+  .ghost:disabled { opacity: .5; cursor: default; }
+
+  .shell { flex: 1; display: flex; min-height: 0; }
+  #sidebar { flex: none; width: 240px; background: var(--side); border-right: 1px solid var(--line); overflow: hidden; transition: width .22s ease; }
+  .sbin { width: 240px; height: 100%; display: flex; flex-direction: column; padding: 8px; }
+  body.sb-closed #sidebar { width: 0; border-right-width: 0; visibility: hidden; transition: width .22s ease, visibility 0s linear .22s; }
+  .sbbtn { display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: 400 13px var(--sans); text-align: left; text-decoration: none; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sbbtn:hover:not(:disabled), .sbbtn.on { background: var(--hover); }
+  .sbbtn:disabled { opacity: .4; cursor: default; }
+  .sbh { font-size: 11px; color: var(--muted); padding: 16px 10px 6px; }
+  .sbnone { font-size: 12.5px; color: var(--muted); padding: 4px 10px; }
+  #chats { flex: 1; min-height: 0; overflow-y: auto; }
+  .sbfoot { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 8px; display: grid; gap: 2px; }
+  .sbfoot .sbbtn { color: var(--muted); } .sbfoot .sbbtn:hover { color: var(--ink); }
+
+  main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
+  main.is-empty { justify-content: center; overflow-y: auto; }
+  #scroll { flex: 1; overflow-y: auto; scroll-behavior: auto; }
+  main.is-empty #scroll { flex: none; overflow: visible; }
+  .thread { min-width: 0; max-width: 720px; margin: 0 auto; padding: 12px 20px 28px; }
+
+  .badge { display: inline-block; font: 500 11.5px/1.5 var(--mono); padding: 0 6px; border-radius: 4px; white-space: nowrap; vertical-align: 1px; letter-spacing: 0; }
+  .m0 { color: var(--m0); background: var(--m0w); } .m1 { color: var(--m1); background: var(--m1w); } .m2 { color: var(--m2); background: var(--m2w); } .m3 { color: var(--m3); background: var(--m3w); } .m4 { color: var(--m4); background: var(--m4w); }
+  .sg.m0, .sg.m1, .sg.m2, .sg.m3, .sg.m4 { color: inherit; }
+
+  .msg { margin-bottom: 26px; min-width: 0; max-width: 100%; }
+  .msg.user { display: flex; justify-content: flex-end; }
+  .msg.user .body { background: var(--pill); border-radius: 18px; padding: 9px 16px; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; max-width: 85%; }
+  .body { overflow-wrap: anywhere; min-width: 0; max-width: 100%; }
+  .body .prose { margin: 0 0 10px; white-space: pre-wrap; }
+  .sg { border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  .sg.m0 { background: var(--m0w); } .sg.m1 { background: var(--m1w); } .sg.m2 { background: var(--m2w); } .sg.m3 { background: var(--m3w); } .sg.m4 { background: var(--m4w); }
+  .sg .badge { margin-right: 6px; }
+  .body code { font: 13px var(--mono); background: rgba(255,255,255,.08); padding: 1px 5px; border-radius: 4px; }
+  .body pre code { background: none; padding: 0; font-size: inherit; }
+  .body a { color: var(--ink); text-decoration-color: rgba(255,255,255,.35); text-underline-offset: 2px; }
+  .body a:hover { text-decoration-color: var(--ink); }
+  .body strong { font-weight: 600; }
+  .md-h { margin: 18px 0 8px; font-weight: 600; letter-spacing: -.015em; line-height: 1.3; }
+  .md-h1 { font-size: 20px; } .md-h2 { font-size: 17.5px; } .md-h3 { font-size: 15.5px; } .md-h4, .md-h5, .md-h6 { font-size: 14.5px; }
+  .body > .md-h:first-child { margin-top: 0; }
+  .body ul, .body ol { margin: 0 0 10px; padding-left: 22px; white-space: normal; }
+  .body li { margin: 2px 0; white-space: pre-wrap; }
+  .body li > ul, .body li > ol { margin: 4px 0 4px; }
+  .body blockquote { margin: 0 0 10px; padding: 2px 0 2px 12px; border-left: 2px solid var(--line-strong); color: var(--muted); white-space: pre-wrap; }
+  .body hr { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
+  .tablewrap { overflow-x: auto; margin: 0 0 12px; }
+  .body table { border-collapse: collapse; font-size: 13.5px; min-width: 50%; }
+  .body th, .body td { border: 1px solid var(--line); padding: 6px 10px; vertical-align: top; text-align: left; }
+  .body th { background: var(--hover); font-weight: 600; }
+  .codewrap { position: relative; margin: 0 0 10px; }
+  .codewrap pre { margin: 0; background: #111; border: 1px solid var(--line); color: #e6e6e6; border-radius: 10px; padding: 30px 14px 12px; overflow-x: auto; font: 13px/1.6 var(--mono); white-space: pre; }
+  .codewrap pre .sg { background: none; }
+  .codewrap .badge { background: rgba(255,255,255,.1); color: #cfcfd4; }
+  .codetools { position: absolute; top: 0; left: 0; right: 0; height: 28px; display: flex; align-items: center; justify-content: space-between; padding: 0 8px 0 14px; pointer-events: none; }
+  .codetools .lang { font: 11.5px var(--mono); color: var(--muted); }
+  .codecopy { pointer-events: auto; margin-left: auto; background: none; border: 0; color: var(--muted); font: 500 11.5px var(--sans); cursor: pointer; padding: 2px 6px; border-radius: 4px; }
+  .codecopy:hover { color: #fff; background: rgba(255,255,255,.1); }
+  .cursor::after { content: ""; display: inline-block; width: 7px; height: 14px; margin-left: 2px; background: var(--ink); vertical-align: -2px; animation: blink 1s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .cursor::after { animation: none; } .rdetail, #sidebar, .chev { transition: none !important; } }
+
+  .status { font-size: 12.5px; color: var(--muted); margin-top: 2px; min-height: 18px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .status.err { color: var(--bad); }
+  .linkbtn { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 3px 8px; border-radius: 7px; font: 400 12px var(--sans); }
+  .linkbtn:hover { color: var(--ink); background: var(--hover); }
+
+  .trace { margin: 4px 0 8px; border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; font-size: 12.5px; display: grid; gap: 4px; }
+  .trace .tr { display: flex; gap: 6px 10px; align-items: center; flex-wrap: wrap; color: var(--muted); }
+  .trace .tr .ti { color: var(--ink); font-weight: 500; }
+  .trace .tr.run .ti::after { content: " …"; } .trace .tr.wait { opacity: .55; }
+  .trace .tr .num { font: 12px var(--mono); font-variant-numeric: tabular-nums; }
+
+  /* receipt bar: one quiet line under each answer, expands to the per-step breakdown */
+  .rcpt { margin-top: 4px; }
+  .rrow { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .rbar { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; background: none; border: 0; color: var(--muted); font: 400 12px/1.5 var(--sans); padding: 3px 8px; margin-left: -8px; border-radius: 7px; cursor: pointer; text-align: left; }
+  button.rbar:hover { background: var(--hover); color: var(--ink); }
+  .rbar.static { cursor: default; }
+  .rbar .sep { opacity: .5; }
+  .sv { color: var(--accent); font-weight: 500; } .sv.none { color: var(--muted); font-weight: 400; }
+  .chev { display: inline-block; transition: transform .2s ease; line-height: 1; }
+  .rbar[aria-expanded="true"] .chev { transform: rotate(180deg); }
+  .rdetail { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .25s ease; }
+  .rdetail.open { grid-template-rows: 1fr; }
+  .rdetail > div { overflow: hidden; min-height: 0; }
+  .rd-in { padding: 8px 0 4px; font-size: 12px; color: var(--muted); display: grid; gap: 8px; }
+  .rd-in .why { color: var(--muted); }
+  table.steps { width: 100%; border-collapse: collapse; font-size: 12px; }
+  table.steps th { text-align: left; font-weight: 400; color: var(--muted); padding: 0 12px 6px 0; }
+  table.steps td { padding: 7px 12px 7px 0; border-top: 1px solid var(--line); vertical-align: top; color: var(--ink); }
+  table.steps td.n { white-space: nowrap; font: 12px var(--mono); font-variant-numeric: tabular-nums; }
+  table.steps .sub { color: var(--muted); display: block; margin-top: 1px; }
+  table.steps td.m { font: 11.5px var(--mono); white-space: nowrap; }
+  .rd-in .note { font-size: 11.5px; }
+
+  .total { position: relative; font-size: 12.5px; color: var(--muted); }
+  .total > button { background: none; border: 0; border-radius: 8px; height: 28px; padding: 0 10px; color: var(--muted); cursor: pointer; font: 400 12px var(--mono); }
+  .total > button:hover { background: var(--hover); color: var(--ink); }
+  .pop { position: absolute; right: 0; top: 36px; z-index: 5; width: min(340px, 88vw); background: var(--elev); border: 1px solid var(--line-strong); border-radius: 12px; padding: 12px 14px; box-shadow: 0 10px 32px rgba(0,0,0,.5); color: var(--ink); font-size: 12.5px; line-height: 1.5; text-align: left; }
+  .pop p { margin: 0 0 8px; } .pop p:last-child { margin: 0; } .pop .m { color: var(--muted); }
+
+  .empty { text-align: center; padding: 0 0 22px; }
+  .mark { display: inline-flex; flex-direction: column; align-items: center; gap: 10px; color: var(--muted); }
+  .mark svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .mark span { font-size: 15px; font-weight: 500; letter-spacing: -.01em; color: var(--ink); opacity: .85; }
+  .chips { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; }
+  .chip { text-align: left; border: 0; background: none; border-radius: 12px; padding: 8px 14px; font: 400 13px var(--sans); color: var(--muted); cursor: pointer; }
+  .chip:hover { background: var(--hover); color: var(--ink); }
+  .onb { width: min(520px, 100%); margin: 20px auto 0; text-align: left; border: 1px solid var(--line); border-radius: 16px; padding: 16px; background: var(--elev); }
+  .onb h2 { font-size: 14px; font-weight: 600; margin: 0 0 4px; }
+  .onb p { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+  .onb .row { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+  .onb select, .onb input { height: 32px; border: 1px solid var(--line-strong); border-radius: 8px; padding: 0 10px; font: inherit; font-size: 13.5px; background: var(--bg); color: var(--ink); }
+  .onb input { flex: 1; min-width: 180px; }
+  .onb .status { font-size: 12.5px; min-height: 20px; margin-top: 8px; color: var(--muted); }
+  .onb .status.ok { color: var(--ink); } .onb .status.bad { color: var(--bad); }
+
+  .cwrap { flex: none; position: relative; padding: 0 20px 16px; }
+  .cwrap::before { content: ""; position: absolute; left: 0; right: 0; top: -28px; height: 28px; background: linear-gradient(to bottom, rgba(25,25,25,0), var(--bg)); pointer-events: none; }
+  main.is-empty .cwrap { padding-bottom: 0; } main.is-empty .cwrap::before { display: none; }
+  .cin { max-width: 720px; margin: 0 auto; }
+  form { background: var(--elev); border: 1px solid rgba(255,255,255,.09); border-radius: 20px; padding: 14px 14px 10px 18px; }
+  form:focus-within { border-color: rgba(255,255,255,.18); }
+  textarea { display: block; width: 100%; font: 15px/1.5 var(--sans); color: var(--ink); background: none; border: 0; outline: 0; padding: 0; resize: none; max-height: 200px; min-height: 24px; }
+  textarea::placeholder { color: var(--muted); }
+  .cbar { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+  .rpill { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 0; border-radius: 15px; background: none; color: var(--muted); font: 400 12px var(--mono); cursor: pointer; max-width: 100%; overflow: hidden; white-space: nowrap; }
+  .rpill:hover { background: var(--hover); color: var(--ink); }
+  .rpill #routeTxt { overflow: hidden; text-overflow: ellipsis; }
+  .rpill .chev { font-family: var(--sans); }
+  .ldot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-right: 5px; vertical-align: 1px; }
+  #send { flex: none; width: 30px; height: 30px; border-radius: 50%; border: 0; background: #3a3a3c; color: #8e8e93; cursor: pointer; font: 500 16px/1 var(--sans); padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+  #send.ready, #send.stop { background: #fff; color: #191919; }
+  #send.ready:hover, #send.stop:hover { background: #e4e4e4; }
+  .hint { margin: 8px 0 0; text-align: center; font-size: 11.5px; color: var(--muted); opacity: .8; }
+  main.is-empty .hint { display: none; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  /* desktop app window: room for the traffic lights; the top bar drags the window */
+  body.electron header.top { padding-left: 84px; -webkit-app-region: drag; }
+  body.electron header.top a, body.electron header.top button, body.electron header.top input, body.electron header.top select { -webkit-app-region: no-drag; }
+  @media (max-width: 560px) { .thread { padding: 8px 12px 8px; } .cwrap { padding: 0 12px 12px; } }
+
+  /* ---------- guided demo ---------- */
+  #sbdemo svg { margin-left: auto; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+  #sbdemo:disabled { opacity: .4; cursor: default; }
+  .demo-on #total { display: none; }
+  .demo-on #prompt { caret-color: transparent; }
+  .demo-on #send.dpress { transform: scale(.88); }
+  .demo-on #form, .demo-on #route, .demo-on .rcpt, .demo-on .rbar, .demo-on .dstep { transition: box-shadow .3s ease; }
+  .dspot { box-shadow: 0 0 0 1.5px rgba(52,211,153,.55), 0 0 24px rgba(52,211,153,.12) !important; }
+  .rcpt.dspot { border-radius: 12px; }
+  .rbar.dspot { border-radius: 8px; }
+  .dstep { display: inline-flex; align-items: center; gap: 8px; margin: 2px 0 6px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--elev); font: 500 12px/1.5 var(--mono); color: var(--ink); }
+  .dstep .ldot { flex: none; }
+  #thread.dfade { opacity: 0; } #thread { transition: opacity .4s ease; }
+  #dpill, #dcap, #dend { -webkit-app-region: no-drag; }
+  #dpill { position: fixed; z-index: 80; top: 9px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 6px 0 14px; border-radius: 999px; background: rgba(36,36,36,.92); border: 1px solid var(--line-strong); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); overflow: hidden; white-space: nowrap; box-shadow: 0 6px 24px rgba(0,0,0,.35); }
+  #dpill .dbar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: rgba(255,255,255,.08); }
+  #dpill .dbar i { display: block; height: 100%; width: 0; background: var(--accent); }
+  #dtime { font: 500 12px var(--mono); font-variant-numeric: tabular-nums; color: var(--muted); }
+  #dpill button { height: 24px; padding: 0 10px; border: 0; border-radius: 999px; background: var(--hover); color: var(--ink); font: 500 12px var(--sans); cursor: pointer; }
+  #dpill button:hover { background: rgba(255,255,255,.12); }
+  #dcap { position: fixed; z-index: 75; top: 54px; left: 50%; transform: translateX(-50%); max-width: min(560px, calc(100vw - 32px)); padding: 9px 18px; border-radius: 14px; background: rgba(36,36,36,.94); border: 1px solid var(--line-strong); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); color: var(--ink); font: 500 13.5px/1.45 var(--sans); text-align: center; opacity: 0; transition: opacity .3s ease; pointer-events: none; box-shadow: 0 8px 28px rgba(0,0,0,.35); }
+  #dcap.on { opacity: 1; animation: dcapIn .35s ease; }
+  @keyframes dcapIn { from { opacity: 0; margin-top: 4px; } to { opacity: 1; margin-top: 0; } }
+  #dend { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(0,0,0,.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); opacity: 0; pointer-events: none; transition: opacity .5s ease; }
+  #dend.on { opacity: 1; pointer-events: auto; }
+  #dend .dcard { width: 100%; max-width: 400px; padding: 32px 28px 22px; background: var(--elev); border: 1px solid rgba(255,255,255,.1); border-radius: 20px; text-align: center; box-shadow: 0 24px 64px rgba(0,0,0,.5); }
+  #dend h2 { margin: 0 0 8px; font: 600 22px/1.25 var(--sans); letter-spacing: -.01em; }
+  #dend p { margin: 0 0 22px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+  #dend .dact { display: grid; gap: 8px; }
+  #dend button { height: 40px; border-radius: 12px; border: 1px solid var(--line-strong); background: transparent; color: var(--ink); font: 500 14px var(--sans); cursor: pointer; }
+  #dend button:hover { background: var(--hover); }
+  #dend button.pri { background: var(--ink); color: #141414; border-color: transparent; }
+  #dend button.pri:hover { background: #fff; }
+  #dend button.lnk { height: 30px; border: 0; color: var(--muted); font-size: 12.5px; }
+  #dend button.lnk:hover { color: var(--ink); background: none; }
+  @media (prefers-reduced-motion: reduce) { .demo-on *, #dcap, #dend, #thread { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="tl">
+      <button class="ibtn" id="sbtoggle" type="button" aria-label="Toggle sidebar" aria-controls="sidebar" aria-expanded="true" title="Toggle sidebar"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="3"/><path d="M8 4v12"/></svg></button>
+      <button class="ibtn" id="newchat" type="button" aria-label="New chat" title="New chat"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M9 4H7a3 3 0 0 0-3 3v6a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3v-2"/><path d="M15.5 3.5a1.6 1.6 0 0 1 2.3 2.3L11 12.6 8 13l.4-3z"/></svg></button>
+    </div>
+    <div class="tr">
+      <div class="total" id="total" hidden><button type="button" id="totalBtn" aria-expanded="false" aria-controls="pop"></button><div class="pop" id="pop" hidden></div></div>
+      <span class="dot off" id="dot" title="Connecting"></span>
+    </div>
+  </header>
+
+  <div class="shell">
+    <aside id="sidebar" aria-label="Chats"><div class="sbin">
+      <button class="sbbtn" id="sbnew" type="button">New chat</button>
+      <div class="sbh">Recent</div>
+      <nav id="chats" aria-label="Recent chats"></nav>
+      <div class="sbfoot">
+        <button class="sbbtn" id="sbdemo" type="button" title="Play a 35-second guided demo">Demo<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 4.5v11l9-5.5z"/></svg></button>
+        <a class="sbbtn" id="sbinsp" href="/inspector">Inspector</a>
+        <a class="sbbtn" id="sbset" href="/inspector#settings">Settings</a>
+      </div>
+    </div></aside>
+
+    <main id="main">
+      <div id="scroll"><div class="thread" id="thread" role="log" aria-label="Conversation"></div></div>
+      <div class="cwrap"><div class="cin">
+        <form id="form">
+          <label class="sr" for="prompt">Message</label>
+          <textarea id="prompt" rows="1" placeholder="Message Attic" autofocus></textarea>
+          <div class="cbar">
+            <button class="rpill" id="route" type="button" title="Models &amp; API keys"><span id="routeTxt">Models</span><span class="chev" aria-hidden="true">∨</span></button>
+            <button id="send" type="submit" aria-label="Send">↑</button>
+          </div>
+        </form>
+        <div class="chips" id="chips" hidden></div>
+        <div class="hint">Chats stay on this Mac.</div>
+      </div></div>
+    </main>
+  </div>
+  <div class="sr" id="live" aria-live="polite"></div>
+</div>
+<div id="dpill" hidden role="group" aria-label="Demo playback"><span id="dtime">Demo · 0:00 / 0:35</span><button type="button" id="dpause">Pause</button><button type="button" id="dexit">Exit</button><div class="dbar"><i id="dfill"></i></div></div>
+<div id="dcap" role="status" aria-live="polite"></div>
+<div id="dend" inert><div class="dcard"><h2>Local speed. Frontier reasoning.</h2><p>Split prompts across your own Ollama + cloud models.</p><div class="dact"><button type="button" class="pri" id="dtry">Try Attic</button><button type="button" id="dreplay">Replay</button><button type="button" class="lnk" id="dcfg">Configure Models</button></div></div></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const STORE = "attic.chats.v1";
+const SUGGESTIONS = [
+  "Plan, build and review a small landing page for a coffee shop.",
+  "Research three competitors of a note-taking app, write a one-page summary, then review it for mistakes.",
+  "Design a REST API for a to-do app, implement the login flow, then review it for security problems.",
+];
+
+// ---------- state ----------
+let chats = [], cur = null; // saved chats [{id, ts, convo}] and the open one
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+let convo = []; // {role:'user'|'assistant', content, segs?:[{model,start}], meta?}
+let busy = false, ctrl = null;
+const hue = new Map(); // model -> 0..4, stable for the session
+const hueOf = (model) => { if (!hue.has(model)) hue.set(model, hue.size % 5); return hue.get(model); };
+const short = (m) => String(m || "model").replace(/^[^/]+\//, "");
+const usd = (n) => n == null ? "" : n === 0 ? "$0" : n < 0.01 ? "$" + n.toFixed(5) : "$" + n.toFixed(3);
+
+// <savings>
+/** Per-answer savings from the server summary. Never invents a number: only reported-token cost vs an ESTIMATED baseline.
+ *  kind: "saved" (usd may be <= 0, shown honestly) | "single" (gate chose one model, $0) | "unknown" (no figure). */
+function savingsOf(meta) {
+  if (!meta) return null;
+  const g = meta.gate;
+  if (g && g.pass === false) {
+    const why = g.priceRatio == null ? "no listed price, so no saving is claimed"
+      : g.predictedSavingsPct == null ? "price gap too small to save"
+      : "predicted saving too small to be worth it";
+    return { kind: "single", usd: 0, text: "Ran on one model: " + why };
+  }
+  if (meta.costUSD == null || meta.baselineCostUSD == null || meta.costComplete === false) return { kind: "unknown", usd: null, text: "Saving unknown: no price or no reported usage" };
+  const d = meta.baselineCostUSD - meta.costUSD;
+  const pct = meta.baselineCostUSD > 0 ? Math.round((d / meta.baselineCostUSD) * 100) : null;
+  return { kind: "saved", usd: d, pct, text: (d < 0 ? "Cost " + usd(-d) + " more than" : "Saved " + usd(d) + (pct != null ? " (" + pct + "%)" : "") + " vs") + " running " + short(meta.baselineModel) + " alone (estimated)" };
+}
+/** Running total over the saved conversation: only answers with a real figure (or a gate $0) count. */
+function totalSavings(msgs) {
+  let sum = 0, n = 0, unknown = 0;
+  for (const m of msgs) {
+    if (m.role !== "assistant" || !m.meta) continue;
+    const v = savingsOf(m.meta);
+    if (!v || v.kind === "unknown") { unknown++; continue; }
+    sum += v.usd; n++;
+  }
+  return { usd: sum, counted: n, unknown };
+}
+// </savings>
+
+// <trace>
+/** Live trace reducer over the proxy's step events. Pure: returns a new state, never mutates. Rows hold only what the providers reported. */
+function traceReduce(t, e) {
+  const s = t || { rows: [], gate: null };
+  const rows = s.rows.slice();
+  const row = (i) => (rows[i] = { ...(rows[i] || { state: "wait", retries: 0 }) });
+  switch (e.type) {
+    case "plan": return { ...s, rows: (e.steps || []).map((x) => ({ title: x.title, state: "wait", retries: 0 })) };
+    case "gate": return { ...s, gate: { pass: e.pass, reason: e.reason }, rows: e.pass ? rows : [] }; // one model: the single step row replaces the plan
+    case "step_start": { const r = row(e.step); r.title = e.title; r.model = e.model; r.state = "run"; return { ...s, rows }; }
+    case "step_retry": { const r = row(e.step); r.retries = (r.retries || 0) + 1; r.state = "retry"; return { ...s, rows }; }
+    case "step_end": { const r = row(e.step); r.model = e.model || r.model; r.inTok = e.inputTokens; r.outTok = e.outputTokens; r.costUSD = e.costUSD; r.ms = e.ms; r.state = "done"; return { ...s, rows }; }
+    default: return s;
+  }
+}
+/** Savings receipt from the final server summary (+ the trace for input tokens). Reuses savingsOf; null when there is nothing honest to show.
+ *  pricesIllustrative: any mock model is priced with made-up numbers and must be labeled so. */
+function receiptOf(meta, trace) {
+  if (!meta || !meta.steps || meta.steps.length < 2 || (meta.gate && meta.gate.pass === false)) return null;
+  const sv = savingsOf(meta);
+  const known = sv && sv.kind === "saved";
+  const rows = meta.steps.map((s) => ({ title: s.title, model: s.model, inTok: trace?.rows?.[s.step]?.inTok ?? null, outTok: s.outputTokens ?? null, costUSD: s.costUSD ?? null, ms: s.latencyMs ?? null }));
+  const mock = (m) => /^mock\b/.test(String(m || ""));
+  return {
+    steps: rows,
+    costUSD: known ? meta.costUSD : null,
+    baselineCostUSD: known ? meta.baselineCostUSD : null,
+    savedUSD: known ? sv.usd : null,
+    savedPct: known ? sv.pct : null,
+    totalMs: meta.totalMs ?? null,
+    baselineModel: meta.baselineModel,
+    pricesIllustrative: rows.some((r) => mock(r.model)) || mock(meta.baselineModel),
+  };
+}
+// </trace>
+
+function persist() { try { localStorage.setItem(STORE, JSON.stringify({ cur, chats })); } catch {} }
+function load() {
+  try {
+    const v = JSON.parse(localStorage.getItem(STORE) || "null");
+    if (v && Array.isArray(v.chats)) { chats = v.chats; const c = chats.find((x) => x.id === v.cur); if (c) { cur = c.id; convo = c.convo; } return; }
+    const o = JSON.parse(localStorage.getItem("attic.chat.v1") || "null"); // single-chat format from before the sidebar
+    if (o && Array.isArray(o.convo) && o.convo.length) { convo = o.convo; cur = uid(); }
+  } catch {}
+}
+function save() {
+  if (convo.length) {
+    if (!cur) cur = uid();
+    const rec = { id: cur, ts: Date.now(), convo: convo.slice(-60) }, c = chats.find((x) => x.id === cur);
+    if (c) Object.assign(c, rec); else chats.push(rec);
+  }
+  chats.sort((a, b) => b.ts - a.ts); chats = chats.slice(0, 30);
+  persist();
+}
+const titleOf = (cv) => { const u = (cv.find((m) => m.role === "user") || {}).content || "Untitled"; const t = u.replace(/\s+/g, " ").trim(); return t.length > 40 ? t.slice(0, 40) + "…" : t; };
+function renderSidebar() {
+  const box = $("chats"), list = chats.slice();
+  if (convo.length && !list.some((c) => c.id === cur)) list.unshift({ id: cur, convo });
+  if (!list.length) { box.replaceChildren(el("div", "sbnone", "No chats yet")); return; }
+  box.replaceChildren(...list.map((c) => {
+    const on = c.id === cur, b = el("button", "sbbtn" + (on ? " on" : ""), titleOf(c.convo));
+    b.type = "button"; b.title = titleOf(c.convo); b.disabled = busy && !on;
+    if (on) b.setAttribute("aria-current", "true");
+    b.onclick = () => openChat(c.id);
+    return b;
+  }));
+}
+function openChat(id) {
+  if (busy || id === cur) return;
+  const c = chats.find((x) => x.id === id); if (!c) return;
+  save(); convo = c.convo; cur = id; persist();
+  for (const m of convo) for (const s of m.segs || []) hueOf(s.model);
+  renderAll(); $("prompt").focus();
+}
+function newChat() { if (busy) return; save(); convo = []; cur = null; persist(); renderAll(); $("prompt").focus(); }
+
+// ---------- rendering ----------
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function badge(model) { return el("span", "badge m" + hueOf(model), short(model)); }
+
+// ---------- markdown ----------
+// A small, safe renderer: it builds DOM nodes with textContent only (never innerHTML), so model output can't inject
+// markup. Supports headings, paragraphs, bullet/numbered lists (nested), tables, blockquotes, rules, fenced code,
+// **bold**, *italic*, `code`, and https links. Every piece of text keeps its character offset so the badge and tint
+// for "which model wrote this" land in the right place, even inside a table cell or a bold word.
+
+function mdLines(text) {
+  const out = []; let p = 0;
+  for (;;) {
+    let q = text.indexOf("\n", p); if (q < 0) q = text.length;
+    out.push({ s: p, t: text.slice(p, q) });
+    if (q >= text.length) break;
+    p = q + 1;
+  }
+  return out;
+}
+const RE_FENCE = /^\s{0,3}(`{3,}|~{3,})\s*([\w+#.-]*)[^\n]*$/;
+const RE_HEAD = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/;
+const RE_HR = /^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/;
+const RE_QUOTE = /^\s{0,3}>\s?(.*)$/;
+const RE_LIST = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
+const RE_TSEP = /^\s*\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+
+function startsBlock(lines, i) {
+  const t = lines[i].t;
+  return RE_FENCE.test(t) || RE_HEAD.test(t) || RE_HR.test(t) || RE_QUOTE.test(t) || RE_LIST.test(t) || (t.includes("|") && i + 1 < lines.length && RE_TSEP.test(lines[i + 1].t));
+}
+
+function splitRow(line) {
+  const t = line.t, cells = []; let start = 0;
+  for (let k = 0; k <= t.length; k++) {
+    if (k === t.length || (t[k] === "|" && t[k - 1] !== "\\")) { cells.push([start, k]); start = k + 1; }
+  }
+  if (cells.length && !t.slice(cells[0][0], cells[0][1]).trim() && t.trim().startsWith("|")) cells.shift();
+  if (cells.length && !t.slice(cells.at(-1)[0], cells.at(-1)[1]).trim() && t.trim().endsWith("|")) cells.pop();
+  return cells.map(([a, b]) => { const raw = t.slice(a, b); const lead = raw.length - raw.trimStart().length; return { text: raw.trim(), abs: line.s + a + lead }; });
+}
+
+function parseBlocks(text) {
+  const lines = mdLines(text), blocks = []; let i = 0, m;
+  while (i < lines.length) {
+    const L = lines[i];
+    if (!L.t.trim()) { i++; continue; }
+    if ((m = RE_FENCE.exec(L.t))) {
+      const ch = m[1][0], n = m[1].length, close = new RegExp("^\\s{0,3}\\" + ch + "{" + n + ",}\\s*$");
+      let j = i + 1; while (j < lines.length && !close.test(lines[j].t)) j++;
+      const a = i + 1 < lines.length ? lines[i + 1].s : text.length;
+      const b = j < lines.length ? lines[j].s - 1 : text.length; // end of the last body line (before the closing fence)
+      blocks.push({ type: "code", lang: m[2], a, b: Math.max(a, Math.min(b, text.length)) });
+      i = j + 1; continue;
+    }
+    if ((m = RE_HEAD.exec(L.t))) { blocks.push({ type: "h", level: m[1].length, text: m[2], abs: L.s + L.t.indexOf(m[2], m[1].length) }); i++; continue; }
+    if (RE_HR.test(L.t)) { blocks.push({ type: "hr" }); i++; continue; }
+    if (RE_QUOTE.test(L.t)) {
+      const ql = [];
+      while (i < lines.length && (m = RE_QUOTE.exec(lines[i].t))) { ql.push({ text: m[1], abs: lines[i].s + lines[i].t.length - m[1].length }); i++; }
+      blocks.push({ type: "quote", lines: ql }); continue;
+    }
+    if (L.t.includes("|") && i + 1 < lines.length && RE_TSEP.test(lines[i + 1].t)) {
+      const head = splitRow(L), aligns = splitRow(lines[i + 1]).map((c) => (c.text.startsWith(":") && c.text.endsWith(":") ? "center" : c.text.endsWith(":") ? "right" : c.text.startsWith(":") ? "left" : ""));
+      const rows = []; i += 2;
+      while (i < lines.length && lines[i].t.trim() && lines[i].t.includes("|") && !RE_FENCE.test(lines[i].t)) { rows.push(splitRow(lines[i])); i++; }
+      blocks.push({ type: "table", head, aligns, rows }); continue;
+    }
+    if ((m = RE_LIST.exec(L.t))) {
+      const items = [];
+      while (i < lines.length) {
+        const mm = RE_LIST.exec(lines[i].t);
+        if (mm) {
+          const indent = mm[1].replace(/\t/g, "    ").length, ordered = /\d/.test(mm[2]);
+          items.push({ indent, ordered, num: ordered ? parseInt(mm[2], 10) : 0, lines: [{ text: mm[3], abs: lines[i].s + lines[i].t.length - mm[3].length }] });
+          i++;
+        } else if (lines[i].t.trim() && /^\s{2,}\S/.test(lines[i].t) && items.length && !startsBlock(lines, i)) {
+          const t = lines[i].t.trim(); items.at(-1).lines.push({ text: t, abs: lines[i].s + lines[i].t.indexOf(t) }); i++;
+        } else if (!lines[i].t.trim() && i + 1 < lines.length && RE_LIST.test(lines[i + 1].t)) i++; // blank line inside a loose list
+        else break;
+      }
+      blocks.push({ type: "list", items }); continue;
+    }
+    const pl = [];
+    while (i < lines.length && lines[i].t.trim() && (pl.length === 0 || !startsBlock(lines, i))) { pl.push({ text: lines[i].t, abs: lines[i].s }); i++; }
+    blocks.push({ type: "p", lines: pl });
+  }
+  return blocks;
+}
+
+/** Draws markdown text. `segs` = [{model, start}] says which model wrote which stretch; each stretch gets a badge and a tint. */
+function renderBody(body, text, segs, live) {
+  const ranges = (segs || []).map((s, i) => ({ model: s.model, a: s.start, b: i + 1 < segs.length ? segs[i + 1].start : Infinity }));
+  let lastBadged = -1;
+  const rangeAt = (pos) => { for (let k = ranges.length - 1; k >= 0; k--) if (pos >= ranges[k].a) return k; return 0; };
+
+  // Text with attribution: splits at model boundaries, badges the first piece of each new stretch.
+  function emit(parent, str, abs) {
+    if (!str) return;
+    if (!ranges.length || !str.trim()) { parent.append(document.createTextNode(str)); return; }
+    let pos = 0;
+    while (pos < str.length) {
+      const k = rangeAt(abs + pos), r = ranges[k];
+      const end = Math.min(str.length, r.b - abs);
+      const sg = el("span", "sg m" + hueOf(r.model));
+      if (lastBadged !== k) { sg.append(badge(r.model)); lastBadged = k; }
+      sg.append(document.createTextNode(str.slice(pos, end))); parent.append(sg);
+      pos = Math.max(end, pos + 1);
+    }
+  }
+
+  function inline(parent, s, abs, depth) {
+    let i = 0, buf = 0, m;
+    const flush = (end) => { if (end > buf) emit(parent, s.slice(buf, end), abs + buf); };
+    const take = (len) => { i += len; buf = i; };
+    while (i < s.length) {
+      const c = s[i], rest = s.slice(i);
+      if (c === "\\" && i + 1 < s.length && /[\\`*_{}\[\]()#+\-.!|~>]/.test(s[i + 1])) { flush(i); emit(parent, s[i + 1], abs + i + 1); take(2); continue; }
+      if (c === "`" && (m = /^(`+)([\s\S]*?[^`])\1(?!`)/.exec(rest))) { flush(i); const code = el("code"); emit(code, m[2].replace(/^ (.*) $/, "$1"), abs + i + m[1].length); parent.append(code); take(m[0].length); continue; }
+      if ((c === "*" || c === "_") && s[i + 1] === c && depth < 2 && (m = new RegExp("^\\" + c + "\\" + c + "(?=\\S)([\\s\\S]*?\\S)\\" + c + "\\" + c).exec(rest))) {
+        flush(i); const b = el("strong"); inline(b, m[1], abs + i + 2, depth + 1); parent.append(b); take(m[0].length); continue;
+      }
+      if ((c === "*" || c === "_") && s[i + 1] !== c && depth < 2 && !(i > 0 && /[\w*_]/.test(s[i - 1]) && c === "_") && !(i > 0 && /\w/.test(s[i - 1]) && /\d/.test(s[i - 1]) && c === "*")
+          && (m = new RegExp("^\\" + c + "(?=[^\\s\\" + c + "])([^\\n]*?[^\\s\\" + c + "])\\" + c + "(?![\\w])").exec(rest))) {
+        flush(i); const e = el("em"); inline(e, m[1], abs + i + 1, depth + 1); parent.append(e); take(m[0].length); continue;
+      }
+      if ((c === "[" || (c === "!" && s[i + 1] === "[")) && (m = /^!?\[([^\]\n]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/.exec(rest))) {
+        flush(i);
+        const off = c === "!" ? 2 : 1;
+        if (c === "!") emit(parent, "[image: " + m[1] + "]", abs + i + off);
+        else if (/^https:\/\//i.test(m[2])) { const a = el("a"); a.href = m[2]; a.target = "_blank"; a.rel = "noopener noreferrer"; inline(a, m[1], abs + i + off, depth + 1); parent.append(a); }
+        else emit(parent, m[1] + " (" + m[2] + ")", abs + i + off);
+        take(m[0].length); continue;
+      }
+      if (c === "h" && (i === 0 || /[\s(]/.test(s[i - 1])) && (m = /^https:\/\/[^\s<>]+/.exec(rest))) {
+        flush(i); const url = m[0].replace(/[.,;:!?)\]'"]+$/, ""); const a = el("a"); a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer"; emit(a, url, abs + i); parent.append(a); take(url.length); continue;
+      }
+      i++;
+    }
+    flush(s.length);
+  }
+  const lines = (parent, ls, tag) => ls.forEach((l, k) => { if (k) parent.append(document.createTextNode("\n")); inline(parent, l.text, l.abs, 0); });
+
+  const frag = document.createDocumentFragment();
+  for (const b of parseBlocks(text)) {
+    if (b.type === "code") {
+      const wrap = el("div", "codewrap"), pre = el("pre");
+      const tools = el("div", "codetools");
+      if (b.lang) tools.append(el("span", "lang", b.lang));
+      const code = text.slice(b.a, b.b);
+      const cp = el("button", "codecopy", "Copy"); cp.type = "button";
+      cp.onclick = async () => { try { await navigator.clipboard.writeText(code); cp.textContent = "Copied"; setTimeout(() => (cp.textContent = "Copy"), 1200); } catch {} };
+      tools.append(cp); wrap.append(tools, pre);
+      // code text keeps attribution too (a handoff can land mid-block)
+      const inner = el("code"); emitPlain(pre, inner, code, b.a); frag.append(wrap);
+    } else if (b.type === "h") { const h = el("h" + Math.min(b.level + 1, 6), "md-h md-h" + b.level); inline(h, b.text, b.abs, 0); frag.append(h); }
+    else if (b.type === "hr") frag.append(el("hr"));
+    else if (b.type === "quote") { const q = el("blockquote"); lines(q, b.lines); frag.append(q); }
+    else if (b.type === "p") { const p = el("p", "prose"); lines(p, b.lines); frag.append(p); }
+    else if (b.type === "table") {
+      const wrap = el("div", "tablewrap"), t = el("table"), thead = el("thead"), tr = el("tr");
+      b.head.forEach((c, k) => { const th = el("th"); if (b.aligns[k]) th.style.textAlign = b.aligns[k]; inline(th, c.text, c.abs, 0); tr.append(th); });
+      thead.append(tr); t.append(thead);
+      const tb = el("tbody");
+      for (const row of b.rows) { const r = el("tr"); b.head.forEach((_, k) => { const td = el("td"); const c = row[k]; if (b.aligns[k]) td.style.textAlign = b.aligns[k]; if (c) inline(td, c.text, c.abs, 0); r.append(td); }); tb.append(r); }
+      t.append(tb); wrap.append(t); frag.append(wrap);
+    } else if (b.type === "list") {
+      const stack = []; // {indent, ordered, el}
+      let lastLi = null;
+      for (const it of b.items) {
+        while (stack.length && it.indent < stack.at(-1).indent) stack.pop();
+        if (!stack.length || it.indent > stack.at(-1).indent + 1) {
+          const l = el(it.ordered ? "ol" : "ul"); if (it.ordered && it.num !== 1) l.start = it.num;
+          (stack.length && lastLi ? lastLi : frag).append(l); stack.push({ indent: it.indent, ordered: it.ordered, el: l });
+        } else if (stack.at(-1).ordered !== it.ordered && it.indent === stack.at(-1).indent) {
+          const l = el(it.ordered ? "ol" : "ul"); (stack.length > 1 ? stack.at(-2).el.lastElementChild || frag : frag).append(l); stack.pop(); stack.push({ indent: it.indent, ordered: it.ordered, el: l });
+        }
+        const li = el("li"); lines(li, it.lines); stack.at(-1).el.append(li); lastLi = li;
+      }
+    }
+  }
+  if (live) { const last = frag.lastElementChild; if (last) (last.querySelector("pre") || last).classList.add("cursor"); }
+  body.replaceChildren(frag);
+
+  function emitPlain(pre, inner, code, abs) { emit(inner, code, abs); pre.append(inner); }
+}
+
+function traceEl(t) {
+  const box = el("div", "trace"); box.setAttribute("aria-label", "Live trace");
+  for (const r of t.rows) {
+    const d = el("div", "tr " + r.state);
+    d.append(el("span", "ti", r.title || "Step"));
+    if (r.model) d.append(badge(r.model));
+    if (r.retries) d.append(el("span", "", "retry ×" + r.retries));
+    if (r.state === "done") {
+      d.append(el("span", "num", (r.inTok != null ? r.inTok.toLocaleString() + " in / " : "") + (r.outTok != null ? r.outTok.toLocaleString() + " out" : "tokens unreported")));
+      d.append(el("span", "num", r.costUSD != null ? usd(r.costUSD) : "cost unknown"));
+      if (r.ms != null) d.append(el("span", "num", (r.ms / 1000).toFixed(1) + " s"));
+    }
+    box.append(d);
+  }
+  return box;
+}
+function renderMsg(m, i) {
+  const box = el("div", "msg " + m.role); box.dataset.i = i;
+  const body = el("div", "body"); box.append(body);
+  if (m.role === "user") body.textContent = m.content;
+  else {
+    if (m.live) {
+      if (m.trace && m.trace.rows.length) { const tr = traceEl(m.trace); tr.dataset.role = "trace"; box.insertBefore(tr, body); }
+      else { const tr = el("div"); tr.dataset.role = "trace"; box.insertBefore(tr, body); }
+    }
+    renderBody(body, m.content, m.segs, !!m.live);
+    if (m.live || m.error) {
+      const st = el("div", "status" + (m.error ? " err" : "")); st.dataset.role = "status"; box.append(st);
+      st.textContent = m.error ? m.error : (m.status || "Thinking…");
+    }
+    if (!m.live) box.append(receiptBar(m, i));
+  }
+  return box;
+}
+
+/** Models that wrote the answer, in order, consecutive repeats collapsed. Step models when routed, else the streamed segments. */
+function routePath(m) {
+  const steps = m.meta && m.meta.steps;
+  const ms = steps && steps.length >= 2 ? steps.map((s) => s.model) : (m.segs || []).map((s) => s.model);
+  return ms.filter((x, k) => x !== ms[k - 1]);
+}
+/** Savings label for the quiet bar: an emerald percentage only when there is a real saving. */
+function savingLabel(sv) {
+  if (!sv) return null;
+  if (sv.kind === "saved") {
+    if (sv.usd > 0 && sv.pct != null) return { text: sv.pct + "% saved", cls: "sv" };
+    return { text: sv.usd < 0 ? "costs more" : "no saving", cls: "sv none" };
+  }
+  return { text: sv.kind === "single" ? "one model" : "saving unknown", cls: "sv none" };
+}
+/** Per-step breakdown: task, model, tokens, latency, cost. Only what the providers reported. */
+function detailOf(m, rc, sv) {
+  const meta = m.meta || {}, d = el("div", "rd-in"); let any = false;
+  if (meta.gate) { d.append(el("div", "why", (meta.gate.pass ? "Worth routing: " : "Not worth routing: ") + meta.gate.reason + ".")); any = true; }
+  if (rc) {
+    const tb = el("table", "steps"), hr = el("tr");
+    for (const h of ["Task", "Model", "Tokens", "Time", "Cost"]) hr.append(el("th", "", h));
+    tb.append(el("thead")); tb.firstChild.append(hr);
+    const tbody = el("tbody");
+    rc.steps.forEach((s, k) => {
+      const ms = meta.steps[k] || {}, tr = el("tr");
+      const task = el("td"); task.append(document.createTextNode(s.title || "Step " + (k + 1)));
+      const why = [ms.reason, ms.escalated ? "a stronger model finished it after a problem" : null].filter(Boolean).join(". ");
+      if (why) task.append(el("span", "sub", why));
+      tr.append(task, el("td", "m", short(s.model)),
+        el("td", "n", (s.inTok != null ? s.inTok.toLocaleString() + " in / " : "") + (s.outTok != null ? s.outTok.toLocaleString() + " out" : "unreported")),
+        el("td", "n", s.ms != null ? (s.ms / 1000).toFixed(1) + " s" : "—"),
+        el("td", "n", s.costUSD != null ? usd(s.costUSD) : "unknown"));
+      tbody.append(tr);
+    });
+    tb.append(tbody); const wrap = el("div", "tablewrap"); wrap.append(tb); d.append(wrap); any = true;
+  }
+  if (sv) {
+    d.append(el("div", "", rc && rc.savedUSD != null && rc.savedUSD > 0
+      ? "Attic cost " + usd(rc.costUSD) + " vs about " + usd(rc.baselineCostUSD) + " for " + short(rc.baselineModel) + " alone (estimate)."
+      : sv.text + "."));
+    any = true;
+  }
+  if (rc) d.append(el("div", "note", rc.pricesIllustrative ? "Mock prices, not real. The baseline is an estimate of the strongest model answering alone." : "The baseline is an estimate of the strongest model answering alone. Attic's cost uses provider-reported tokens."));
+  if (meta.contextSavedTokens > 0) d.append(el("div", "note", "Context diet: later steps sent about " + meta.contextSavedTokens.toLocaleString() + " fewer input tokens than re-sending everything (estimated from the providers' reported counts)."));
+  return any ? d : null;
+}
+/** One quiet line under each answer; click to expand the per-step breakdown. */
+function receiptBar(m, i) {
+  const w = el("div", "rcpt"), row = el("div", "rrow"); w.append(row);
+  const meta = m.meta, sv = savingsOf(meta), rc = receiptOf(meta, m.trace);
+  const detail = detailOf(m, rc, sv);
+  const bar = el(detail ? "button" : "div", "rbar" + (detail ? "" : " static"));
+  const parts = [];
+  const path = routePath(m);
+  if (path.length) parts.push(el("span", "mono", path.map(short).join(" → ")));
+  if (meta && meta.costUSD != null) parts.push(el("span", "mono", (meta.costComplete ? "" : "≥ ") + usd(meta.costUSD)));
+  const sl = savingLabel(sv); if (sl) parts.push(el("span", sl.cls, sl.text));
+  if (m.stopped) parts.push(el("span", "", "stopped"));
+  parts.forEach((p, k) => { if (k) bar.append(el("span", "sep", "·")); bar.append(p); });
+  if (detail) {
+    bar.type = "button"; bar.setAttribute("aria-expanded", "false"); bar.setAttribute("aria-controls", "rd" + i);
+    bar.append(el("span", "chev", "⌄"));
+    const dw = el("div", "rdetail"); dw.id = "rd" + i; dw.inert = true;
+    const inner = el("div"); inner.append(detail); dw.append(inner);
+    bar.onclick = () => { const open = !dw.classList.contains("open"); dw.classList.toggle("open", open); dw.inert = !open; bar.setAttribute("aria-expanded", String(open)); };
+    if (parts.length) row.append(bar);
+    w.append(dw);
+  } else if (parts.length) row.append(bar);
+  const copy = el("button", "linkbtn", "Copy"); copy.type = "button";
+  copy.onclick = async () => { try { await navigator.clipboard.writeText(m.content); copy.textContent = "Copied"; setTimeout(() => (copy.textContent = "Copy"), 1200); } catch {} };
+  row.append(copy);
+  return w;
+}
+
+let stick = true;
+const sc = $("scroll");
+sc.addEventListener("scroll", () => { stick = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 80; });
+function toBottom() { if (stick) sc.scrollTop = sc.scrollHeight; }
+
+function renderTotal() {
+  const t = totalSavings(convo), box = $("total");
+  box.hidden = !t.counted && !t.unknown;
+  if (box.hidden) { $("pop").hidden = true; return; }
+  $("totalBtn").textContent = t.counted ? "Saved (est.) " + (t.usd < 0 ? "-" : "") + usd(Math.abs(t.usd)) : "Saved: unknown";
+  const pop = $("pop");
+  pop.replaceChildren(
+    el("p", "", "How this is calculated"),
+    el("p", "m", "What you paid is real: each model's provider-reported tokens times its listed price."),
+    el("p", "m", "The baseline is an estimate: what the strongest model would have cost on its own, using the same input tokens and the output tokens that reached you, at its listed price. We did not run it, so it may differ (other tokenizer, more or less reasoning, no cache discounts)."),
+    el("p", "m", "When one model ran because routing wasn't worth it, the saving is $0. Answers with no price or no reported usage are left out, never guessed." + (t.unknown ? " " + t.unknown + " left out here." : "")),
+    el("p", "m", "Totals cover the chat shown here (last 60 messages), not your bill."),
+  );
+}
+// ---------- first-run onboarding ----------
+// Keys are typed once, sent to the main process (Electron) for a 1-token test and encrypted by the OS keychain.
+// The page never reads a stored key back. In a plain browser (dev) keys come from the environment, so only mock mode is offered.
+let onboarded = true;
+try { onboarded = localStorage.getItem("attic.onboarded") === "1"; } catch {}
+async function initOnboarding() {
+  try {
+    if (window.attic) { onboarded = !!(await window.attic.getSettings()).onboarded; try { if (onboarded) localStorage.setItem("attic.onboarded", "1"); } catch {} }
+    else if (!onboarded) { const h = await (await fetch("/health")).json(); onboarded = !(h.tiers || []).some((t) => t.provider === "mock"); }
+  } catch {}
+  renderAll();
+}
+async function finishOnboarding() {
+  onboarded = true;
+  try { localStorage.setItem("attic.onboarded", "1"); } catch {}
+  try { if (window.attic) await window.attic.setOnboarded(true); } catch {}
+  renderAll(); health();
+}
+function onboardCard() {
+  if (onboarded) return null;
+  const card = el("div", "onb");
+  const status = el("div", "status"); status.setAttribute("role", "status");
+  const say = (msg, cls) => { status.textContent = msg; status.className = "status " + (cls || ""); };
+  const mockBtn = el("button", "ghost", "Try mock mode"); mockBtn.type = "button";
+  mockBtn.onclick = async () => {
+    mockBtn.disabled = true;
+    try { if (window.attic) { const s = await window.attic.getSettings(); if (s.tiers.length) { const r = await window.attic.saveSettings({ tiers: [] }); if (!r.ok) { say(r.error, "bad"); mockBtn.disabled = false; return; } } } } catch {}
+    finishOnboarding();
+  };
+  card.append(el("h2", "", "Connect a model"));
+  if (!window.attic) {
+    card.append(el("p", "", "No key needed to look around: mock mode runs the whole pipeline with scripted answers and illustrative prices. Real keys come from the environment in this mode."), mockBtn);
+    return card;
+  }
+  card.append(el("p", "", "Paste your own API key (stored in your system keychain, never shown again), or try mock mode with no key."));
+  const sel = el("select"); sel.setAttribute("aria-label", "Provider");
+  for (const [v, n] of [["groq", "Groq"], ["gemini", "Gemini"], ["anthropic", "Anthropic"]]) { const o = el("option", "", n); o.value = v; sel.append(o); }
+  const key = el("input"); key.type = "password"; key.autocomplete = "off"; key.spellcheck = false; key.placeholder = "API key"; key.setAttribute("aria-label", "API key");
+  const test = el("button", "ghost", "Test connection"); test.type = "button";
+  const use = el("button", "ghost", "Save and continue"); use.type = "button"; use.hidden = true;
+  key.oninput = () => { use.hidden = true; };
+  test.onclick = async () => {
+    if (!key.value.trim()) { say("Paste a key first.", "bad"); return; }
+    test.disabled = true; use.hidden = true; say("Testing…");
+    try {
+      const r = await window.attic.testKey({ provider: sel.value, key: key.value });
+      if (r.ok) { say("Connected (" + r.ms + " ms).", "ok"); use.hidden = false; } else say(r.error || "That didn't work.", "bad");
+    } catch { say("Couldn't run the test.", "bad"); }
+    test.disabled = false;
+  };
+  use.onclick = async () => {
+    use.disabled = true;
+    try {
+      const cur = await window.attic.getSettings();
+      const r = await window.attic.saveSettings({ tiers: cur.tiers, keys: { [sel.value]: key.value } });
+      if (!r.ok) { say(r.error, "bad"); use.disabled = false; return; }
+      key.value = "";
+      say("Saved. Default cheap and strong models were set; change them under Settings.", "ok");
+      setTimeout(finishOnboarding, 1800);
+    } catch { say("Couldn't save the key.", "bad"); use.disabled = false; }
+  };
+  const oll = el("button", "ghost", "Use local Ollama"); oll.type = "button";
+  oll.onclick = async () => {
+    oll.disabled = true; say("Looking for Ollama…");
+    try {
+      const r = await window.attic.connectOllama();
+      if (!r.ok) { say(r.error, "bad"); oll.disabled = false; return; }
+      say("Connected: " + r.tiers[0].model + " (cheap), " + r.tiers[1].model + " (strong).", "ok");
+      setTimeout(finishOnboarding, 1800);
+    } catch { say("Couldn't connect to Ollama.", "bad"); oll.disabled = false; }
+  };
+  const row = el("div", "row"); row.append(sel, key);
+  const row2 = el("div", "row"); row2.append(test, use, oll, mockBtn);
+  card.append(row, row2, status);
+  return card;
+}
+
+const MARK_SVG = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M5 19 20 7l15 12"/><path d="M9 17v15h22V17"/><path d="M16 32v-7h8v7"/></svg>';
+function renderAll() {
+  renderTotal(); renderSidebar();
+  const t = $("thread"), empty = !convo.length, chips = $("chips");
+  $("main").classList.toggle("is-empty", empty);
+  chips.hidden = !empty;
+  if (empty) {
+    const e = el("div", "empty"), mk = el("div", "mark"); mk.innerHTML = MARK_SVG; mk.append(el("span", "", "Attic")); e.append(mk);
+    const ob = onboardCard(); if (ob) e.append(ob);
+    t.replaceChildren(e);
+    chips.replaceChildren(...SUGGESTIONS.map((s) => { const b = el("button", "chip", s); b.type = "button"; b.onclick = () => { $("prompt").value = s; send(); }; return b; }));
+    return;
+  }
+  t.replaceChildren(...convo.map(renderMsg));
+  stick = true; toBottom();
+}
+
+// ---------- streaming ----------
+let raf = 0;
+function paint() {
+  raf = 0;
+  const m = convo[convo.length - 1]; const box = $("thread").lastElementChild;
+  if (!m || m.role !== "assistant" || !m.live || !box) return; // a frame queued before the stream ended must not redraw the cursor
+  renderBody(box.querySelector(".body"), m.content, m.segs, true);
+  const trEl = box.querySelector('[data-role="trace"]');
+  if (trEl && m.trace && m.trace.rows.length) { const n = traceEl(m.trace); n.dataset.role = "trace"; trEl.replaceWith(n); }
+  const st = box.querySelector('[data-role="status"]'); if (st && !m.error) st.textContent = m.live ? (m.status || "") : "";
+  toBottom();
+}
+const schedule = () => { if (!raf) raf = requestAnimationFrame(paint); };
+
+function describeEvent(e, m) {
+  switch (e.type) {
+    case "gate": return e.pass ? null : "Routing isn't worth it here. Using one model…";
+    case "plan": m.stepMode = true; return e.steps.length > 1 ? "Planned " + e.steps.length + " steps…" : "Working…";
+    case "step_start": m.stepMode = true; return (e.of > 1 ? "Step " + (e.step + 1) + " of " + e.of + ": " : "") + e.title + " · " + short(e.model);
+    case "tier_start": if (m.stepMode) return null; return short(e.model || e.provider) + (e.mode === "continue" ? " is continuing…" : " is writing…");
+    case "retry": return "Rate limited by the provider. Waiting " + Math.ceil(e.waitMs / 1000) + " s, then retrying…";
+    case "step_retry": return "Step " + (e.step + 1) + " came back " + String(e.reason).replace(/^weak output: /, "") + ". Trying again…";
+    case "failure": return "Problem with " + (e.kind || "the model") + ", switching…";
+    case "handoff": return "Handing off to a stronger model…";
+    default: return null;
+  }
+}
+
+async function send() {
+  if (busy || demo.on) return;
+  const ta = $("prompt"); const text = ta.value.trim(); if (!text) return;
+  ta.value = ""; autosize();
+  const history = convo.map((m) => ({ role: m.role, content: m.content })).filter((m) => m.content);
+  if (!cur) cur = uid();
+  convo.push({ role: "user", content: text });
+  const a = { role: "assistant", content: "", segs: [], live: true, status: "Thinking…" };
+  convo.push(a); renderAll();
+  setBusy(true); ctrl = new AbortController();
+  try {
+    const res = await fetch("/v1/chat/completions", {
+      method: "POST", signal: ctrl.signal,
+      headers: { "content-type": "application/json", "x-attic-events": "1", "x-attic-mode": "steps" },
+      body: JSON.stringify({ model: "attic", stream: true, messages: [...history, { role: "user", content: text }] }),
+    });
+    if (!res.ok || !res.body) { const j = await res.json().catch(() => null); throw new Error(j?.error?.message || "The server answered " + res.status); }
+    const rd = res.body.getReader(), dec = new TextDecoder(); let buf = "";
+    for (;;) {
+      const { done, value } = await rd.read(); if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf("\n\n")) >= 0) {
+        const raw = buf.slice(0, i); buf = buf.slice(i + 2);
+        const line = raw.split("\n").find((l) => l.startsWith("data:")); if (!line) continue;
+        const data = line.slice(5).trim(); if (data === "[DONE]") continue;
+        let j; try { j = JSON.parse(data); } catch { continue; }
+        if (j.error) { a.error = j.error.message; continue; }
+        if (j.attic?.event) { a.trace = traceReduce(a.trace, j.attic.event); const s = describeEvent(j.attic.event, a); if (s) { a.status = s; schedule(); } continue; }
+        if (j.attic?.summary) { a.meta = j.attic.summary; continue; }
+        const c = j.choices?.[0]?.delta?.content;
+        if (c) {
+          const model = j.attic?.model || "model";
+          if (!a.segs.length || a.segs.at(-1).model !== model) a.segs.push({ model, start: a.content.length });
+          a.content += c; a.status = ""; schedule();
+        }
+      }
+    }
+  } catch (err) {
+    if (err.name === "AbortError") a.stopped = true;
+    else a.error = (err && err.message) || "Something went wrong.";
+  } finally {
+    a.live = false; delete a.status; ctrl = null; setBusy(false);
+    if (!a.content && !a.error && !a.stopped) a.error = "The model returned nothing.";
+    if (!a.content && a.error) { /* keep the error visible, don't send an empty turn next time */ }
+    save(); renderAll();
+    $("live").textContent = a.error ? "Error: " + a.error : "Answer finished";
+    ta.focus();
+  }
+}
+
+function setBusy(b) {
+  busy = b; const s = $("send");
+  s.textContent = b ? "■" : "↑"; s.setAttribute("aria-label", b ? "Stop" : "Send"); s.classList.toggle("stop", b); s.type = b ? "button" : "submit";
+  s.onclick = b ? () => ctrl && ctrl.abort() : null;
+  $("newchat").disabled = b; $("sbnew").disabled = b; $("sbdemo").disabled = b; updateReady(); renderSidebar();
+}
+function updateReady() { $("send").classList.toggle("ready", !busy && !!$("prompt").value.trim()); }
+function autosize() { const t = $("prompt"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 200) + "px"; updateReady(); }
+
+// ---------- wiring ----------
+function setSidebar(open) { document.body.classList.toggle("sb-closed", !open); $("sbtoggle").setAttribute("aria-expanded", String(open)); try { localStorage.setItem("attic.sb", open ? "1" : "0"); } catch {} }
+$("sbtoggle").addEventListener("click", () => setSidebar(document.body.classList.contains("sb-closed")));
+$("sbnew").addEventListener("click", newChat);
+$("route").addEventListener("click", () => { location.href = window.attic ? "/inspector#settings" : "/inspector"; });
+$("form").addEventListener("submit", (e) => { e.preventDefault(); send(); });
+$("prompt").addEventListener("input", autosize);
+$("prompt").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
+$("totalBtn").addEventListener("click", () => { const p = $("pop"); p.hidden = !p.hidden; $("totalBtn").setAttribute("aria-expanded", String(!p.hidden)); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { $("pop").hidden = true; $("totalBtn").setAttribute("aria-expanded", "false"); } });
+$("newchat").addEventListener("click", newChat);
+
+async function health() {
+  if (demo.on) return;
+  try {
+    const h = await fetch("/health").then((r) => r.json());
+    $("dot").classList.remove("off"); $("dot").title = "Connected";
+    const tiers = h.roles ? [h.roles.cheap, h.roles.strong] : (h.tiers || []), rt = $("routeTxt");
+    rt.replaceChildren();
+    tiers.forEach((t, i) => { if (i) rt.append(document.createTextNode(" → ")); if (t.provider === "ollama") rt.append(el("span", "ldot")); rt.append(document.createTextNode(short(t.model || t.provider))); });
+    if (!tiers.length) rt.textContent = "Models";
+  } catch { $("dot").classList.add("off"); $("dot").title = "Can't reach the local server"; }
+}
+
+// ---------- guided demo ----------
+// A self-playing 35 s walkthrough. Sandboxed: scripted sample data goes through the real renderers, no request is made and nothing is saved.
+const demo = (() => {
+  const DUR = 35000, LOCAL = "llama3.2:3b", CLOUD = "gpt-oss-120b";
+  const P1 = "Write a Python script to parse CSV error logs";
+  const P2 = "Do 3 things with this checkout log: 1. Extract the error metrics, 2. Diagnose the root cause of the checkout memory leak, 3. Format a remediation table\n\n"
+    + "14:02:11 ERROR checkout-api OOMKilled pod=checkout-7f9c\n14:02:13 WARN  heap 3.8GB/4GB cart-cache entries=212904\n14:03:40 ERROR checkout-api OOMKilled pod=checkout-7f9c\n14:05:02 WARN  cart-cache evictions=0 ttl=none\n14:05:09 ERROR payment-gw timeout 30000ms (retry storm)";
+  const A1 = "Here's a compact parser:\n\n```python\nimport csv, sys\nfrom collections import Counter\n\ncounts = Counter()\nwith open(sys.argv[1], newline=\"\") as f:\n    for row in csv.DictReader(f):\n        if row[\"level\"] == \"ERROR\":\n            counts[row[\"message\"]] += 1\n\nfor msg, n in counts.most_common(10):\n    print(f\"{n:>5}  {msg}\")\n```\n\nIt counts ERROR rows by message and prints the top 10.";
+  const PARTS = [
+    { title: "extract", model: LOCAL, cost: "$0.0000", from: 16400, to: 19000, inTok: 142, outTok: 96, c: 0, ms: 1400,
+      text: "**Error metrics**\n- 2 × `OOMKilled` on `checkout-7f9c`\n- Heap at 3.8 GB of 4 GB with 212,904 cart-cache entries\n- 1 payment-gw timeout (30 s), retrying\n\n" },
+    { title: "analyze", model: CLOUD, cost: "$0.0005", from: 19000, to: 22400, inTok: 238, outTok: 210, c: 0.0005, ms: 2900,
+      text: "**Root cause**\nThe cart cache has no TTL and never evicts (`evictions=0`), so entries pile up until the pod is OOM-killed. The restarts then trigger the payment-gw retry storm.\n\n" },
+    { title: "format", model: LOCAL, cost: "$0.0000", from: 22400, to: 24800, inTok: 301, outTok: 128, c: 0, ms: 1700,
+      text: "**Remediation**\n\n| Priority | Fix | Owner |\n| --- | --- | --- |\n| P0 | Add a TTL and max size to cart-cache | checkout |\n| P1 | Cap payment-gw retries with backoff | payments |\n| P2 | Alert at 80% heap | sre |\n" },
+  ];
+  const CAPS = [
+    [0, "Attic routes every prompt across local Ollama and cloud models automatically."],
+    [4000, "Simple tasks stay 100% local on your machine — zero API cost."],
+    [12000, "Complex prompts split mid-flight — only the hard reasoning hits the cloud."],
+    [25000, "Every reply comes with a transparent receipt: models, tokens, latency, and exact savings."],
+    [33000, ""],
+  ];
+  const NOTE = "Scripted sample data for this walkthrough, not a live run.";
+  const reduce = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const clamp = (x) => Math.max(0, Math.min(1, x));
+  const S = { on: false, t: 0, playing: false, last: 0, raf: 0, key: "", shown: "", clicked: false, snap: null, spots: [], cap: null, live: null, step: -1 };
+  const ta = $("prompt");
+
+  const fixUsd = (root) => {
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      const v = n.nodeValue; if (v.indexOf("$") < 0) continue;
+      const r = v.replace(/\$(\d+(?:\.\d+)?)/g, (_, x) => "$" + parseFloat(x).toFixed(4));
+      if (r !== v) n.nodeValue = r;
+    }
+  };
+  const show = (name, list) => {
+    if (S.shown === name) return;
+    S.shown = name; convo = list; renderAll();
+    const t = $("thread"); t.querySelectorAll(".rd-in").forEach((d) => d.append(el("div", "note", NOTE)));
+    fixUsd(t);
+  };
+  const typeTo = (txt) => { if (ta.value !== txt) { ta.value = txt; autosize(); ta.scrollTop = ta.scrollHeight; } };
+  const setCap = (txt) => {
+    if (txt === S.cap) return; S.cap = txt; const c = $("dcap");
+    c.classList.remove("on");
+    if (txt) { c.textContent = txt; void c.offsetWidth; c.classList.add("on"); }
+  };
+  const mmss = (ms) => { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+  const spotsFor = (t) =>
+    t < 4000 ? ["#form", "#route"]
+    : t < 6450 ? ["#form"]
+    : t < 10000 ? []
+    : t < 12000 ? [".msg.assistant:last-child .rbar"]
+    : t < 13000 ? []
+    : t < 16300 ? ["#form"]
+    : t < 24800 ? [".dstep"]
+    : t < 25000 ? [".msg.assistant:last-child .rbar"]
+    : t < 33000 ? [".msg.assistant:last-child .rcpt"] : [];
+  const setSpots = (sels) => {
+    const els = sels.map((q) => document.querySelector(q)).filter(Boolean);
+    for (const e of S.spots) if (!els.includes(e)) e.classList.remove("dspot");
+    for (const e of els) e.classList.add("dspot");
+    S.spots = els;
+  };
+  const userMsg = (c) => ({ role: "user", content: c });
+  const meta1 = { gate: { pass: true, reason: "a simple task, so the local model handles all of it" }, costUSD: 0, baselineCostUSD: 0.0004, costComplete: true, baselineModel: CLOUD };
+  const doneRows = () => PARTS.map((p) => ({ title: p.title, model: p.model, state: "done", retries: 0, inTok: p.inTok, outTok: p.outTok, costUSD: p.c, ms: p.ms }));
+  const meta2 = () => ({
+    gate: { pass: true, reason: "only the middle step needs strong reasoning" },
+    steps: PARTS.map((p, i) => ({ step: i, title: p.title, model: p.model, outputTokens: p.outTok, costUSD: p.c, latencyMs: p.ms, reason: p.model === CLOUD ? "hard reasoning goes to the cloud" : "cheap enough to stay local" })),
+    costUSD: 0.0005, baselineCostUSD: 0.0013, costComplete: true, baselineModel: CLOUD, totalMs: 6000,
+  });
+
+  function paintLive(a, stepIdx) {
+    const box = $("thread").lastElementChild; if (!box) return;
+    renderBody(box.querySelector(".body"), a.content, a.segs, true);
+    const tr = box.querySelector('[data-role="trace"]');
+    if (tr && a.trace && a.trace.rows.length) { const n = traceEl(a.trace); n.dataset.role = "trace"; tr.replaceWith(n); }
+    const st = box.querySelector('[data-role="status"]'); if (st) st.textContent = a.status || "";
+    if (stepIdx != null) {
+      let d = box.querySelector(".dstep");
+      if (!d) { d = el("div", "dstep"); box.insertBefore(d, box.firstChild); }
+      const p = PARTS[stepIdx], loc = p.model === LOCAL;
+      d.replaceChildren(...(loc ? [el("span", "ldot")] : []), document.createTextNode("Step " + (stepIdx + 1) + "/3 · " + p.title + " · " + p.model + " (" + (loc ? "local" : "cloud") + " · " + p.cost + ")"));
+    }
+    fixUsd(box);
+  }
+
+  function frame(t) {
+    let cap = ""; for (const [at, s] of CAPS) if (t >= at) cap = s;
+    setCap(cap);
+    $("thread").classList.toggle("dfade", t >= 12000 && t < 12500);
+    $("send").classList.toggle("dpress", (t >= 6200 && t < 6450) || (t >= 16100 && t < 16300));
+    if (t < 4300) { show("e1", []); typeTo(""); }
+    else if (t < 5800) { show("e1", []); typeTo(P1.slice(0, Math.floor(P1.length * clamp((t - 4300) / 1500)))); }
+    else if (t < 6450) { show("e1", []); typeTo(P1); }
+    else if (t < 10000) {
+      typeTo("");
+      const a = { role: "assistant", content: "", segs: [], live: true, status: "Thinking…" };
+      const f = clamp((t - 6450) / 3350), n = Math.ceil(A1.length * f);
+      a.content = A1.slice(0, n); a.segs = n ? [{ model: LOCAL, start: 0 }] : []; a.status = n ? "" : "Thinking…";
+      if (S.shown !== "l1") show("l1", [userMsg(P1), a]);
+      const key = "l1:" + n; if (S.key !== key) { S.key = key; convo[1] = a; paintLive(a); }
+    }
+    else if (t < 12450) show("f1", [userMsg(P1), { role: "assistant", content: A1, segs: [{ model: LOCAL, start: 0 }], meta: meta1 }]);
+    else if (t < 13000) { show("e2", []); typeTo(""); }
+    else if (t < 15800) { show("e2", []); typeTo(P2.slice(0, Math.floor(P2.length * clamp((t - 13000) / 2800)))); }
+    else if (t < 16300) { show("e2", []); typeTo(P2); }
+    else if (t < 24800) {
+      typeTo("");
+      const rows = [], segs = []; let content = "", idx = 0;
+      PARTS.forEach((p, i) => {
+        const state = t >= p.to ? "done" : t >= p.from ? "run" : "wait", f = clamp((t - p.from) / (p.to - p.from));
+        if (state !== "done" && idx === i - 0 && t < p.to) idx = i; // first unfinished step is the active one
+        rows.push(state === "done" ? { title: p.title, model: p.model, state, retries: 0, inTok: p.inTok, outTok: p.outTok, costUSD: p.c, ms: p.ms } : { title: p.title, model: state === "run" ? p.model : undefined, state, retries: 0 });
+        if (f > 0) { segs.push({ model: p.model, start: content.length }); content += p.text.slice(0, Math.ceil(p.text.length * f)); }
+      });
+      idx = Math.max(0, PARTS.findIndex((p) => t < p.to));
+      const a = { role: "assistant", content, segs, live: true, status: content ? "" : "Planned 3 steps…", trace: { rows, gate: null } };
+      if (S.shown !== "l2") { S.step = -1; show("l2", [userMsg(P2), a]); }
+      const key = "l2:" + idx + ":" + content.length + ":" + rows.map((r) => r.state[0]).join(""); if (S.key !== key) { S.key = key; convo[1] = a; paintLive(a, idx); }
+    }
+    else {
+      show("f2", [userMsg(P2), { role: "assistant", content: PARTS.map((p) => p.text).join(""), segs: PARTS.reduce((o, p) => (o.list.push({ model: p.model, start: o.at }), o.at += p.text.length, o), { list: [], at: 0 }).list, meta: meta2(), trace: { rows: doneRows(), gate: { pass: true, reason: "" } } }]);
+      if (t >= 25400 && !S.clicked) { S.clicked = true; const b = document.querySelector(".msg.assistant:last-child .rbar"); if (b && b.tagName === "BUTTON") b.click(); }
+    }
+    setSpots(spotsFor(t));
+    const end = t >= 33000; $("dend").classList.toggle("on", end); $("dend").inert = !end;
+    $("dfill").style.width = (t / DUR * 100).toFixed(2) + "%";
+    $("dtime").textContent = "Demo · " + mmss(t) + " / " + mmss(DUR);
+  }
+
+  function follow() {
+    if (!S.shown || S.shown[0] === "e") return;
+    const d = sc.scrollHeight - sc.clientHeight - sc.scrollTop;
+    if (Math.abs(d) > 0.5) sc.scrollTop += reduce() ? d : d * 0.14;
+  }
+  function tick(now) {
+    S.raf = 0; if (!S.on) return;
+    if (S.playing) { S.t = Math.min(DUR, S.t + Math.min(now - S.last, 100)); S.last = now; }
+    frame(S.t); follow();
+    if (S.playing && S.t >= DUR) { S.playing = false; $("dpause").textContent = "Replay"; }
+    S.raf = requestAnimationFrame(tick);
+  }
+  function rewind() {
+    S.t = 0; S.key = ""; S.shown = ""; S.clicked = false; S.cap = null; S.step = -1;
+    convo = []; cur = "demo"; ta.value = ""; autosize(); setSpots([]);
+    S.playing = true; S.last = performance.now(); $("dpause").textContent = "Pause";
+  }
+  function start() {
+    if (S.on || busy) return;
+    S.snap = { convo, cur, onboarded, prompt: ta.value, route: [...$("routeTxt").childNodes].map((n) => n.cloneNode(true)), scroll: sc.scrollTop, stick, hue: new Map(hue) };
+    S.on = true; onboarded = true;
+    document.body.classList.add("demo-on"); ta.readOnly = true; ta.blur();
+    const rt = $("routeTxt"); rt.replaceChildren(el("span", "ldot"), document.createTextNode(LOCAL + " → " + CLOUD));
+    $("dpill").hidden = false;
+    rewind(); stick = true;
+    S.raf = requestAnimationFrame(tick);
+  }
+  function stop(then) {
+    if (!S.on) return;
+    S.on = false; S.playing = false; cancelAnimationFrame(S.raf); S.raf = 0;
+    setSpots([]); setCap(""); $("dend").classList.remove("on"); $("dend").inert = true; $("dpill").hidden = true;
+    $("thread").classList.remove("dfade"); $("send").classList.remove("dpress");
+    document.body.classList.remove("demo-on");
+    const sn = S.snap; S.snap = null; S.shown = ""; S.key = "";
+    convo = sn.convo; cur = sn.cur; onboarded = sn.onboarded;
+    hue.clear(); sn.hue.forEach((v, k) => hue.set(k, v));
+    ta.readOnly = false; ta.value = sn.prompt; autosize();
+    $("routeTxt").replaceChildren(...sn.route);
+    renderAll(); sc.scrollTop = sn.scroll; stick = sn.stick;
+    if (then) then();
+  }
+
+  // While the demo plays, real clicks and keys are swallowed so nothing reaches live chat state. Scripted clicks are untrusted and pass.
+  const own = (t) => t instanceof Element && !!t.closest("#dpill, #dend, #sbtoggle");
+  for (const type of ["click", "submit", "keydown", "keypress", "keyup", "input", "paste", "drop"]) {
+    document.addEventListener(type, (e) => {
+      if (!S.on || !e.isTrusted) return;
+      if (type === "keydown" && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); stop(); return; }
+      if (type === "keydown" && (e.key === "Tab" || e.metaKey || e.ctrlKey)) return;
+      if (own(e.target)) return;
+      e.preventDefault(); e.stopPropagation();
+    }, true);
+  }
+  $("sbdemo").addEventListener("click", start);
+  $("dexit").addEventListener("click", () => stop());
+  $("dtry").addEventListener("click", () => stop(() => ta.focus()));
+  $("dcfg").addEventListener("click", () => stop(() => { location.href = window.attic ? "/inspector#settings" : "/inspector"; }));
+  $("dreplay").addEventListener("click", () => { if (S.on) { rewind(); renderAll(); } });
+  $("dpause").addEventListener("click", () => {
+    if (S.t >= DUR) { rewind(); return; }
+    S.playing = !S.playing; S.last = performance.now(); $("dpause").textContent = S.playing ? "Pause" : "Resume";
+  });
+  return { get on() { return S.on; } };
+})();
+
+if (window.attic) document.body.classList.add("electron");
+else $("sbset").hidden = true;
+try { if (localStorage.getItem("attic.sb") === "0") setSidebar(false); } catch {}
+load(); for (const m of convo) for (const s of m.segs || []) hueOf(s.model);
+renderAll(); initOnboarding(); health(); setInterval(health, 15000);
+</script>
+</body>
+</html>
