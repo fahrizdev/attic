@@ -45,6 +45,12 @@ describe("guided onboarding: which tiers get saved", () => {
     expect(s).not.toContain("gsk_REAL_KEY");
     expect(envSnippet(o, [{ provider: "ollama", model: "a" }, { provider: "ollama", model: "b" }])).not.toContain("GROQ");
   });
+  test("terminal snippet keeps a non-default port so the restart lands on the same address", () => {
+    const tiers = [{ provider: "ollama", model: "a" }, { provider: "ollama", model: "b" }];
+    expect(envSnippet({}, tiers, "3001")).toBe("PORT=3001 ATTIC_TIERS=ollama:a,ollama:b bun start");
+    expect(envSnippet({}, tiers, "3000")).toBe("ATTIC_TIERS=ollama:a,ollama:b bun start");
+    expect(envSnippet({}, tiers, "")).toBe("ATTIC_TIERS=ollama:a,ollama:b bun start");
+  });
   test("the sample routing check is a multi-step prompt", () => {
     expect(SAMPLE_PROMPT).toContain("then");
   });
@@ -123,6 +129,18 @@ describe("marketing site", () => {
     expect(site).not.toMatch(/\b\d+ tests\b/);
     expect(site).not.toMatch(/1,284|187 handoffs|trusted by|testimonial|customers|\d+\+? (users|teams|developers)/i);
     expect(site).not.toContain("tally.so");
+  });
+  test("link previews point at the live deploy, and setup copy uses the address the proxy binds", () => {
+    expect(site).not.toContain("attic-site.vercel.app");
+    expect(site).toContain('<meta property="og:url" content="https://attic-pi.vercel.app/" />');
+    expect(site).toContain('<meta property="og:image" content="https://attic-pi.vercel.app/og.png" />');
+    expect(site).toContain('<meta name="twitter:image" content="https://attic-pi.vercel.app/og.png" />');
+    expect(site).not.toContain("localhost:3000");
+    expect(site).toContain("http://127.0.0.1:3000/v1");
+  });
+  test("DMG limits are stated, not hidden: unsigned, Apple Silicon only", () => {
+    expect(site).toContain("unsigned DMG");
+    expect(site).toContain("Apple Silicon");
   });
   test("the product preview is labelled as a sample", () => {
     expect(site).toContain("Attic · sample run");

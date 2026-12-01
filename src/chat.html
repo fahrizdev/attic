@@ -765,9 +765,11 @@ function onboardTiers(o) {
   }
   return { error: "Pass at least one check (Ollama or Groq) first, or try mock mode." };
 }
-/** Shell line for running the proxy from a terminal with these tiers. Never contains a key. */
-function envSnippet(o, tiers) {
+/** Shell line for running the proxy from a terminal with these tiers. Never contains a key.
+ *  `port` is the port this page is served from; anything but the default 3000 is kept so the restart lands on the same address. */
+function envSnippet(o, tiers, port) {
   const parts = [];
+  if (port && String(port) !== "3000") parts.push("PORT=" + port);
   if (o.ollamaHost && tiers.some((t) => t.provider === "ollama")) parts.push("OLLAMA_HOST=" + o.ollamaHost);
   if (tiers.some((t) => t.provider === "groq")) parts.push("GROQ_API_KEY=<your key>", "ATTIC_ALLOW_REAL=1");
   parts.push("ATTIC_TIERS=" + tiers.map((t) => t.provider + ":" + t.model).join(","));
@@ -883,7 +885,7 @@ function onboardCard() {
       acts.append(btn("Back", "ghost", () => go(1)), save, mockBtn);
     } else {
       card.append(el("p", "", plan.note), el("p", "", "In a browser, the server's settings come from its environment. Restart it with:"));
-      const pre = el("pre", "snip", envSnippet(ob, plan.tiers)); card.append(pre);
+      const pre = el("pre", "snip", envSnippet(ob, plan.tiers, location.port)); card.append(pre);
       const now = el("p", "", ""); card.append(now);
       fetch("/health").then((r) => r.json()).then((h) => { now.textContent = "Running now: " + (h.tiers || []).map((t) => t.provider + ":" + (t.model || "")).join(" → ") + ". The sample runs on whatever the server is running."; }).catch(() => {});
       acts.append(btn("Back", "ghost", () => go(1)), btn("Run sample routing check", "ghost", runSample), mockBtn);

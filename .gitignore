@@ -47,3 +47,5 @@ wallpaper
 
 # Vercel CLI link state
 .vercel
+.env*
+!.env.example

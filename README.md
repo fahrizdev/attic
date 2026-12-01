@@ -16,14 +16,16 @@ Tiers are ordered cheapest to strongest (any number). Detects stalls, errors, dr
 ```bash
 bun install                                  # includes Electron (~100 MB) for the desktop app
 ELECTRON_SKIP_BINARY_DOWNLOAD=1 bun install  # proxy + web UI only: skips the Electron download
-bun run start          # chat at http://localhost:3000/, inspector at /inspector, API at /v1
+bun run start          # chat at http://127.0.0.1:3000/, inspector at /inspector, API at /v1
 PORT=3001 bun start    # if 3000 is taken (another dev server, or a running Attic)
 bun run verify         # typecheck + tests, offline, no network
 bun run bench          # writes BENCHMARK.md
 bun run app            # desktop app (needs the Electron binary); picks a free port itself
 ```
 
-The server binds `127.0.0.1` only. `localhost` and `127.0.0.1` both work; other hostnames and cross-origin pages are refused (403).
+The server binds `127.0.0.1` only and prints the address it actually bound. `http://127.0.0.1:<port>` and `http://localhost:<port>` both work in a browser; other hostnames and cross-origin pages are refused (403). For SDKs and scripts use `127.0.0.1`: some clients resolve `localhost` to IPv6 `::1` first, where nothing listens.
+
+**Ports:** `bun start` uses `PORT` (default 3000) and exits with a one-line fix if it is taken. The desktop app tries 3000 and otherwise picks a free port; Settings (the **Models** button in the chat, or **Settings** in the inspector) shows the exact `base_url`.
 
 With no config, Attic runs on **mock providers** (no keys, $0). To use real models, copy `.env.example` to `.env` (gitignored) and fill it in:
 
@@ -40,12 +42,12 @@ Groq needs `ATTIC_ALLOW_REAL=1` and `GROQ_API_KEY`. Ollama needs neither; point 
 
 ## Use
 
-Point any OpenAI-compatible client at `http://localhost:3000/v1` (your `PORT`; the desktop app shows its port in Settings). Open `http://localhost:3000/` for the chat and `/inspector` for the dashboard
+Point any OpenAI-compatible client at `http://127.0.0.1:3000/v1` (your `PORT`; the desktop app shows its port in Settings). Open `http://127.0.0.1:3000/` for the chat and `/inspector` for the dashboard
 (live playground, handoff highlighting, estimated savings, request log).
 
 ```bash
 # force the cheapest tier to die after 12 tokens; the next tier finishes the answer
-curl -N localhost:3000/v1/chat/completions -H 'content-type: application/json' \
+curl -N http://127.0.0.1:3000/v1/chat/completions -H 'content-type: application/json' \
   -d '{"messages":[{"role":"user","content":"hi"}],"stream":true,"simulateFailAfterTokens":12}'
 ```
 
@@ -90,7 +92,7 @@ Trade-off: JSON-mode answers are not streamed; a streaming client receives the w
 - Single-word overlaps under 4 characters are kept, since they're likely legitimate.
 - Text already sent can't be retracted; Attic only appends.
 - Fallback recovery adds buffering latency (~60 chars) on top of the fallback's own time to first token. See `BENCHMARK.md`.
-- Token usage and `n > 1` are not implemented.
+- Responses carry no OpenAI `usage` block (costs are in the inspector and `/api/stats`), and `n > 1` is not implemented.
 
 ## Layout
 
@@ -115,6 +117,12 @@ Send `x-attic-mode: steps` (the chat does) and Attic plans the request into step
 - **"Worth routing?" gate:** before running a multi-step plan, Attic predicts the cost routed vs one call to the strong model. If the price gap is under 2x, the strong model is free (local), or the predicted saving after re-sending context is under 15%, the whole task runs on the strong model (the baseline, so it never costs more) and the chat says why. Tune in `roles.json` (`gate`).
 - **Rate limits and empty answers:** HTTP 429/503/529 are retried with backoff (honoring the provider's wait, capped per wait and per request, shown in the status line). An empty answer is treated as a failure and retried or handed off. If a step still can't produce output the request ends with an explicit error, never a blank step.
 - **Known limits:** each step re-reads earlier work, so input tokens grow per step (less with the diet). The gate's prediction uses planner priors and a rough prompt-size estimate; real costs always come from reported tokens. On Groq's free tier gpt-oss-120b is capped at 8,000 tokens per minute and gpt-oss-20b can stop at a length limit mid-answer; both were seen in live runs. gpt-oss-20b vs 120b is exactly a 2x gap: it clears the price check, but on short tasks the predicted saving is often under 15%, so the gate may still run everything on the strong model. An all-Ollama ladder never routes (nothing to save).
+
+## Desktop app (macOS)
+
+- `bun run app` runs it from source; `bun run app:smoke` is a headless check. `bun run dist` builds `release/Attic-<version>-arm64.dmg`.
+- The DMG is **unsigned** and **Apple Silicon (arm64) only**; there is no Intel build. macOS blocks the first launch: right-click Attic in Applications → **Open**, or allow it under System Settings → Privacy & Security.
+- The app starts the proxy on `127.0.0.1`, port 3000 if free, otherwise a free port. Settings shows the `base_url` to use. Keys are encrypted with the macOS Keychain (`safeStorage`).
 
 ## Troubleshooting
 
@@ -146,7 +154,7 @@ The dashboard's **Routing runs** panel shows real multi-step requests from the l
 
 `site/` is a static page; `api/waitlist.ts` is a single Bun function. `vercel.json` sets `framework: null`, `bunVersion: "1.x"`, `outputDirectory: "site"` and `buildCommand: "bun run build:web"` (bundles the function as a check). `.vercelignore` keeps `.env*`, `src/`, `app/`, tests and local databases out of the upload.
 
-Deploy: import the repo in Vercel (or `vercel deploy`), then set one environment variable:
+Deploy: import the repo in Vercel, or from a linked checkout run `bunx vercel --prod`. Then set one environment variable:
 
 ```bash
 WAITLIST_WEBHOOK_URL=https://...   # any https endpoint that accepts a JSON POST {email, source, createdAt}

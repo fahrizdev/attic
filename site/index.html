@@ -9,15 +9,15 @@
 <meta property="og:type" content="website" />
 <meta property="og:title" content="Attic | Cheap AI first. Smart AI only if it fails." />
 <meta property="og:description" content="A Mac app that routes every AI request to your cheapest model and switches to a stronger one mid-answer if it fails." />
-<meta property="og:url" content="https://attic-site.vercel.app/" />
-<meta property="og:image" content="https://attic-site.vercel.app/og.png" />
+<meta property="og:url" content="https://attic-pi.vercel.app/" />
+<meta property="og:image" content="https://attic-pi.vercel.app/og.png" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
 <meta property="og:image:alt" content="Attic: Cheap AI first. Smart AI only if it fails." />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="Attic | Cheap AI first. Smart AI only if it fails." />
 <meta name="twitter:description" content="A Mac app that routes every AI request to your cheapest model and switches to a stronger one mid-answer if it fails." />
-<meta name="twitter:image" content="https://attic-site.vercel.app/og.png" />
+<meta name="twitter:image" content="https://attic-pi.vercel.app/og.png" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ffffff'/%3E%3Cpath d='M16 6l8.500 19h-4.200l-1.600-3.800h-5.400L11.700 25H7.500z' fill='%2306070b'/%3E%3C/svg%3E" />
 <script>document.documentElement.classList.add("js");</script>
 <link rel="preload" href="fonts/hanken-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -255,7 +255,7 @@
     <div class="wrap">
       <div class="sec-head rv"><h2>How it works</h2><p class="lead">Point your app at Attic. Everything else happens in the stream.</p></div>
       <div class="steps rv">
-        <div class="step"><div class="viz"><span><span class="k">base_url</span> = "localhost:3000/v1"</span><span>POST /v1/chat/completions</span></div><h3>Your request comes in</h3><p>A normal OpenAI-style request. One line changes in your code.</p></div>
+        <div class="step"><div class="viz"><span><span class="k">base_url</span> = "127.0.0.1:3000/v1"</span><span>POST /v1/chat/completions</span></div><h3>Your request comes in</h3><p>A normal OpenAI-style request. One line changes in your code. 3000 is the default port; if it's taken, Attic uses a free one and shows it in Settings.</p></div>
         <div class="step"><div class="viz"><span>step 1 · ollama · $0</span><span>step 2 · ollama · $0</span><span>step 3 · groq</span></div><h3>It's split into steps</h3><p>Attic plans the request as steps. Easy ones run on your local Ollama model for $0; hard ones go to Groq.</p></div>
         <div class="step"><div class="viz"><span><span class="bad">local check failed</span> → retry → <span class="ok">groq</span></span><div class="bars"><i style="width:30%"></i><i class="c"></i><i class="s" style="width:50%"></i></div></div><h3>Falls short? Retry, then Groq</h3><p>A local step that errors or gives a weak answer is retried, then handed to Groq automatically. You get a receipt for what it cost.</p></div>
       </div>
@@ -309,7 +309,7 @@
     <div class="wrap">
       <div class="sec-head rv"><h2>Your keys and prompts stay on your Mac</h2><p class="lead">Attic has no cloud. It runs locally and talks only to the providers you choose.</p></div>
       <ul class="sec-list rv">
-        <li><b>Local only</b><span>The proxy listens on 127.0.0.1. Other machines on your network can't reach it.</span></li>
+        <li><b>Local only</b><span>The proxy listens on 127.0.0.1 only (<code>localhost</code> works too). Other machines on your network can't reach it.</span></li>
         <li><b>Keys in the Keychain</b><span>Your provider API keys are stored encrypted with the macOS Keychain. The app window can see that a key is saved, but never the key itself.</span></li>
         <li><b>No cross-site calls</b><span>Requests from other websites and non-loopback hosts are refused, so a page you visit can't spend your keys.</span></li>
         <li><b>Direct to providers</b><span>Prompts go straight from your Mac to the providers you configure. There's no Attic server in between.</span></li>
@@ -329,7 +329,7 @@
         <li><b>JSON mode isn't streamed.</b> Attic validates the whole answer first, then sends it.</li>
         <li><b>No tool calling or image input yet.</b> Attic handles text chat completions only, so agents that call tools won't work through it today.</li>
         <li><b>Groq and Ollama only.</b> Those are the two providers Attic supports. Ollama costs $0 because it runs on your machine; you need a Groq key for the cloud tier.</li>
-        <li><b>Mac only for now.</b> The app isn't published yet.</li>
+        <li><b>Apple Silicon Macs only, for now.</b> The app isn't published yet. The first build will be an unsigned DMG for M-series Macs (no Intel build), so macOS asks you to confirm before it opens the first time.</li>
       </ul>
     </div>
   </section>
@@ -342,7 +342,7 @@
         <details><summary>What does it cost?</summary><p>There's no pricing yet. You pay your providers directly, with your own keys.</p></details>
         <details><summary>Does it work with streaming?</summary><p>Yes. It speaks the OpenAI streaming format. The stream continues on the next model without your client having to retry.</p></details>
         <details><summary>Does it support tool calling and agents?</summary><p>Not yet. Today Attic handles text chat completions, including streaming and JSON mode. Tool calling is the next thing on the list.</p></details>
-        <details><summary>When can I use it?</summary><p>Join the waitlist and we'll tell you when the Mac app is ready.</p></details>
+        <details><summary>When can I use it?</summary><p>Join the waitlist and we'll tell you when the Mac app is ready. The first build is an unsigned DMG for Apple Silicon Macs. Developers testing early can run the proxy from source with Bun.</p></details>
       </div>
     </div>
   </section>
@@ -358,6 +358,7 @@
       </form>
       <p class="wl-msg" id="wl-msg" role="status" aria-live="polite">We'll email you once, when the Mac app is ready. No spam, no sharing.</p>
       <div class="cta"><button class="btn secondary" id="copySetup" type="button">Copy the one-line setup</button></div>
+      <p class="sample">Port 3000 is the default. If it's busy, use the address the app shows in Settings (or the one <code>bun start</code> prints).</p>
     </div>
   </div>
 </main>
@@ -407,7 +408,7 @@
   // copy setup line
   $("copySetup").addEventListener("click", async (e) => {
     const b = e.currentTarget, label = b.textContent;
-    try { await navigator.clipboard.writeText('base_url="http://localhost:3000/v1"'); b.textContent = "Copied"; } catch { b.textContent = "Press Cmd+C"; }
+    try { await navigator.clipboard.writeText('base_url="http://127.0.0.1:3000/v1"'); b.textContent = "Copied"; } catch { b.textContent = "Press Cmd+C"; }
     setTimeout(() => (b.textContent = label), 1600);
   });
 
@@ -442,7 +443,7 @@
   // workflows tabs
   (function () {
     const data = [
-      { h: "Chat apps", p: "Point your OpenAI client at Attic for chat completions. Requests start cheap and escalate only when the stream fails. Tool calling is not supported yet.", c: '<span class="c"># Python</span>\nclient = OpenAI(<span class="k">base_url</span>=<span class="s">"http://localhost:3000/v1"</span>)\n\n<span class="c"># Nothing else changes. Streaming works as before.</span>\nstream = client.chat.completions.create(\n  model=<span class="s">"any"</span>, messages=msgs, stream=<span class="k">True</span>,\n)' },
+      { h: "Chat apps", p: "Point your OpenAI client at Attic for chat completions. Requests start cheap and escalate only when the stream fails. Tool calling is not supported yet.", c: '<span class="c"># Python</span>\nclient = OpenAI(<span class="k">base_url</span>=<span class="s">"http://127.0.0.1:3000/v1"</span>)\n<span class="c"># 3000 is the default port; Settings shows yours.</span>\n\n<span class="c"># Nothing else changes. Streaming works as before.</span>\nstream = client.chat.completions.create(\n  model=<span class="s">"any"</span>, messages=msgs, stream=<span class="k">True</span>,\n)' },
       { h: "Structured output", p: "Ask for JSON. Attic validates each answer before sending it. Invalid output is discarded and the next tier starts fresh.", c: 'client.chat.completions.create(\n  messages=msgs,\n  <span class="k">response_format</span>={<span class="s">"type"</span>: <span class="s">"json_object"</span>},\n)\n<span class="c"># Invalid output is discarded; the next tier starts fresh.</span>\n<span class="c"># Answers are validated first, so they arrive in one piece.</span>' },
       { h: "Local development", p: "Use a local Ollama model as the cheap tier. No key and no network for the first attempt; a hosted model only if it fails.", c: '<span class="c"># Example setup in the Attic app</span>\nTier 1   <span class="s">ollama</span>   <span class="c">a model you have pulled locally</span>\nTier 2   <span class="s">groq</span>     openai/gpt-oss-120b' },
       { h: "Audit every request", p: "A local log shows which model answered, why a request escalated, how long it took, and an estimated cost.", c: '<span class="c"># Sample data</span>\n09:41:15  gpt-oss-20b → gpt-oss-120b  <span class="k">stall: no token for 800 ms</span>  1.97 s  $0.0011\n09:41:11  gpt-oss-20b                  none                           1.12 s  $0.0004' },
