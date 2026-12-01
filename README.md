@@ -4,15 +4,26 @@ A small OpenAI-compatible proxy that splits a prompt into steps, runs easy steps
 
 Tiers are ordered cheapest to strongest (any number). Detects stalls, errors, dropped streams and repetition loops. Handoffs land on a word boundary.
 
+## Prerequisites
+
+- **Bun 1.4+** (tested on 1.4.4); install from https://bun.sh, check with `bun --version`.
+- **Ollama** (optional, local $0 tier): install from https://ollama.com, start the app (or `ollama serve`), then pull a model, e.g. `ollama pull llama3.2`.
+- **Groq API key** (optional, hosted strong tier): https://console.groq.com/keys.
+- Neither is needed to try it: with no config Attic runs on mock providers.
+
 ## Run
 
 ```bash
-bun install
-bun run start          # http://localhost:3000  (PORT to change) -> dashboard at /
-bun run test           # offline, no network
-bun run typecheck
+bun install                                  # includes Electron (~100 MB) for the desktop app
+ELECTRON_SKIP_BINARY_DOWNLOAD=1 bun install  # proxy + web UI only: skips the Electron download
+bun run start          # chat at http://localhost:3000/, inspector at /inspector, API at /v1
+PORT=3001 bun start    # if 3000 is taken (another dev server, or a running Attic)
+bun run verify         # typecheck + tests, offline, no network
 bun run bench          # writes BENCHMARK.md
+bun run app            # desktop app (needs the Electron binary); picks a free port itself
 ```
+
+The server binds `127.0.0.1` only. `localhost` and `127.0.0.1` both work; other hostnames and cross-origin pages are refused (403).
 
 With no config, Attic runs on **mock providers** (no keys, $0). To use real models, copy `.env.example` to `.env` (gitignored) and fill it in:
 
@@ -29,7 +40,7 @@ Groq needs `ATTIC_ALLOW_REAL=1` and `GROQ_API_KEY`. Ollama needs neither; point 
 
 ## Use
 
-Point any OpenAI-compatible client at `http://localhost:3000/v1`. Open `http://localhost:3000/` for the dashboard
+Point any OpenAI-compatible client at `http://localhost:3000/v1` (your `PORT`; the desktop app shows its port in Settings). Open `http://localhost:3000/` for the chat and `/inspector` for the dashboard
 (live playground, handoff highlighting, estimated savings, request log).
 
 ```bash
@@ -70,11 +81,11 @@ Not escalated, on purpose: **refusals** (it would turn Attic into a way to shop 
 If the request has `response_format` of `json_object` or `json_schema`, Attic **buffers** each tier's answer and verifies it before sending anything:
 valid JSON (an object for `json_object`), and for `json_schema` a light check of top-level `type`, `required` keys and property `type`s (not a full JSON Schema validator).
 Invalid output is discarded and the next tier starts fresh (broken JSON can't be "continued"). If every tier fails you get a 502 (or an SSE `error` event), never malformed JSON.
-Trade-off: JSON-mode answers are not streamed; a streaming client receives the whole answer as one chunk. `response_format` is forwarded to Groq, Cerebras and Ollama (OpenAI-style APIs).
+Trade-off: JSON-mode answers are not streamed; a streaming client receives the whole answer as one chunk. `response_format` is forwarded to Groq and Ollama (OpenAI-style APIs).
 
 ## Limitations (tested, not hand-waved)
 
-- **Claude cannot resume Gemini's state.** Continuation is a best-effort prompt. With real models expect style drift or an occasional awkward seam. The mock fallback is scripted, so tests prove the plumbing, not real continuation quality.
+- **One model cannot resume another's internal state.** Continuation is a best-effort prompt. With real models expect style drift or an occasional awkward seam. The mock fallback is scripted, so tests prove the plumbing, not real continuation quality.
 - Overlap trimming only catches repeats of the **tail** of delivered text (word-level). A fallback that restarts from the beginning is not detected (there's a test documenting this).
 - Single-word overlaps under 4 characters are kept, since they're likely legitimate.
 - Text already sent can't be retracted; Attic only appends.
@@ -104,6 +115,19 @@ Send `x-attic-mode: steps` (the chat does) and Attic plans the request into step
 - **"Worth routing?" gate:** before running a multi-step plan, Attic predicts the cost routed vs one call to the strong model. If the price gap is under 2x, the strong model is free (local), or the predicted saving after re-sending context is under 15%, the whole task runs on the strong model (the baseline, so it never costs more) and the chat says why. Tune in `roles.json` (`gate`).
 - **Rate limits and empty answers:** HTTP 429/503/529 are retried with backoff (honoring the provider's wait, capped per wait and per request, shown in the status line). An empty answer is treated as a failure and retried or handed off. If a step still can't produce output the request ends with an explicit error, never a blank step.
 - **Known limits:** each step re-reads earlier work, so input tokens grow per step (less with the diet). The gate's prediction uses planner priors and a rough prompt-size estimate; real costs always come from reported tokens. On Groq's free tier gpt-oss-120b is capped at 8,000 tokens per minute and gpt-oss-20b can stop at a length limit mid-answer; both were seen in live runs. gpt-oss-20b vs 120b is exactly a 2x gap: it clears the price check, but on short tasks the predicted saving is often under 15%, so the gate may still run everything on the strong model. An all-Ollama ladder never routes (nothing to save).
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `Attic can't start: port 3000 is already in use` | Stop the other process (`lsof -i :3000`) or run `PORT=3001 bun start`. |
+| `groq needs GROQ_API_KEY` at startup | Set `GROQ_API_KEY` in `.env`, or use only `ollama:` tiers. |
+| `Hosted providers requested but ATTIC_ALLOW_REAL=1 is not set` | Add `ATTIC_ALLOW_REAL=1` to `.env` to allow billed calls. |
+| `can't reach Ollama at http://127.0.0.1:11434` | Start the Ollama app or `ollama serve`; set `OLLAMA_HOST` if it runs elsewhere. |
+| `<model> isn't installed in Ollama` | `ollama pull <model>` (`ollama list` shows what's installed). |
+| `Groq rejected the API key` (HTTP 401) | Create a new key at console.groq.com/keys and update `GROQ_API_KEY` (or Settings in the app). |
+| Chat says `Can't reach the Attic server` | The proxy stopped; re-run `bun start` (desktop app: quit and reopen). |
+| `bun install` is slow or fails downloading Electron | `ELECTRON_SKIP_BINARY_DOWNLOAD=1 bun install` if you only need the proxy. |
 
 ## Guided setup (chat window)
 

@@ -49,48 +49,54 @@ export class OpenAICompatProvider implements Provider {
     };
     let finished = false;
     let finishReason: string | undefined;
-    for await (const data of fetchSSE(
-      `${this.baseUrl}/chat/completions`,
-      {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          ...(this.apiKey && { authorization: `Bearer ${this.apiKey}` }),
+    let connected = false; // a connection error after data arrived is a dropped stream, not "can't reach"
+    try {
+      for await (const data of fetchSSE(
+        `${this.baseUrl}/chat/completions`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            ...(this.apiKey && { authorization: `Bearer ${this.apiKey}` }),
+          },
+          body: JSON.stringify(body),
         },
-        body: JSON.stringify(body),
-      },
-      signal,
-    )) {
-      if (data === "[DONE]") {
-        finished = true;
-        continue;
+        signal,
+      )) {
+        connected = true;
+        if (data === "[DONE]") {
+          finished = true;
+          continue;
+        }
+        let evt: any;
+        try {
+          evt = JSON.parse(data);
+        } catch {
+          throw new ProviderError("interrupted", `${this.name} sent malformed SSE data`);
+        }
+        if (evt.error) {
+          throw new ProviderError("http", `${this.name}: ${evt.error.message ?? JSON.stringify(evt.error)}`);
+        }
+        // OpenAI/Ollama put usage on the final chunk; Groq nests it under x_groq.
+        const u = evt.usage ?? evt.x_groq?.usage;
+        if (u && typeof u.prompt_tokens === "number" && typeof u.completion_tokens === "number") {
+          onUsage?.({
+            inputTokens: u.prompt_tokens,
+            outputTokens: u.completion_tokens,
+            ...(typeof u.prompt_tokens_details?.cached_tokens === "number" && { cachedReadTokens: u.prompt_tokens_details.cached_tokens }),
+            ...(typeof u.completion_tokens_details?.reasoning_tokens === "number" && { reasoningTokens: u.completion_tokens_details.reasoning_tokens }),
+          });
+        }
+        const choice = evt.choices?.[0];
+        const text = choice?.delta?.content;
+        if (typeof text === "string" && text) yield text;
+        if (choice?.finish_reason) {
+          finished = true;
+          finishReason = choice.finish_reason;
+        }
       }
-      let evt: any;
-      try {
-        evt = JSON.parse(data);
-      } catch {
-        throw new ProviderError("interrupted", `${this.name} sent malformed SSE data`);
-      }
-      if (evt.error) {
-        throw new ProviderError("http", `${this.name}: ${evt.error.message ?? JSON.stringify(evt.error)}`);
-      }
-      // OpenAI/Ollama put usage on the final chunk; Groq nests it under x_groq.
-      const u = evt.usage ?? evt.x_groq?.usage;
-      if (u && typeof u.prompt_tokens === "number" && typeof u.completion_tokens === "number") {
-        onUsage?.({
-          inputTokens: u.prompt_tokens,
-          outputTokens: u.completion_tokens,
-          ...(typeof u.prompt_tokens_details?.cached_tokens === "number" && { cachedReadTokens: u.prompt_tokens_details.cached_tokens }),
-          ...(typeof u.completion_tokens_details?.reasoning_tokens === "number" && { reasoningTokens: u.completion_tokens_details.reasoning_tokens }),
-        });
-      }
-      const choice = evt.choices?.[0];
-      const text = choice?.delta?.content;
-      if (typeof text === "string" && text) yield text;
-      if (choice?.finish_reason) {
-        finished = true;
-        finishReason = choice.finish_reason;
-      }
+    } catch (e) {
+      throw e instanceof ProviderError ? (connected ? e : explainProviderError(e, this.name, this.baseUrl, this.model)) : e;
     }
     // Hit the provider's own length cap (the client set no max_tokens): the answer is cut off mid-thought.
     if (!signal.aborted && finishReason === "length" && req.max_tokens === undefined) {
@@ -100,4 +106,36 @@ export class OpenAICompatProvider implements Provider {
       throw new ProviderError("interrupted", `${this.name} stream ended without finish_reason or [DONE]`);
     }
   }
+}
+
+/** The `message` inside an OpenAI-style error body (`{"error":{"message":...}}`), else the raw text. */
+function bodyMessage(detail: string): string {
+  try {
+    const j = JSON.parse(detail);
+    const m = j?.error?.message ?? j?.error ?? j?.message;
+    if (typeof m === "string" && m) return m;
+  } catch {}
+  return detail;
+}
+
+/**
+ * Turns the common fresh-machine failures into a plain sentence that says what to do: Ollama not running, an Ollama
+ * model that isn't pulled, a Groq key that is missing or rejected. Kind, status and Retry-After are kept (the router's
+ * retry rules depend on them), and an HTTP message keeps its "HTTP <status>" prefix. Anything else passes through.
+ */
+export function explainProviderError(e: ProviderError, name: string, baseUrl: string, model: string): ProviderError {
+  const root = baseUrl.replace(/\/v1$/, "");
+  let msg: string | undefined;
+  if (e.kind === "connection" && e.status === undefined) {
+    if (name === "ollama") msg = `can't reach Ollama at ${root}. Start the Ollama app (or run \`ollama serve\`), or set OLLAMA_HOST if it runs elsewhere`;
+    else if (name === "groq") msg = `can't reach Groq (${e.message}). Check your internet connection, proxy or firewall`;
+  } else if (e.kind === "http" && e.status !== undefined) {
+    const raw = e.message.replace(/^HTTP \d+:?\s*/, "");
+    const detail = raw ? bodyMessage(raw).slice(0, 200) : "";
+    const http = `HTTP ${e.status}${detail ? `: ${detail}` : ""}`;
+    if (name === "ollama" && e.status === 404 && /not found|pull/i.test(detail)) msg = `${http}. ${model} isn't installed in Ollama; run: ollama pull ${model}`;
+    else if (name === "groq" && (e.status === 401 || e.status === 403)) msg = `${http}. Groq rejected the API key; check GROQ_API_KEY (or re-enter it in Settings). Keys: https://console.groq.com/keys`;
+    else if (detail !== raw) msg = http;
+  }
+  return msg === undefined ? e : new ProviderError(e.kind, msg, e.status, e.retryAfterMs);
 }

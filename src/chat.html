@@ -777,8 +777,14 @@ function envSnippet(o, tiers) {
 
 // Setup progress survives re-renders (renderAll rebuilds the card). The typed key stays in page memory only until saved.
 const ob = { step: 0, ollamaHost: "", ollamaModel: "", ollamaModels: [], ollamaOk: false, ollamaSkipped: false, groqKey: "", groqModel: GROQ_DEFAULT, groqOk: false, groqSkipped: false, msg: "", fix: "", cls: "" };
+// fetch() rejects with a bare TypeError ("Failed to fetch" / "Load failed") when the local server is gone.
+function netError(e) {
+  if (e && e.name === "TypeError" && /fetch|load failed|network/i.test(e.message)) return window.attic ? "The local Attic server isn't responding. Quit and reopen Attic." : "Can't reach the Attic server at " + location.host + ". Is `bun start` still running?";
+  return (e && e.message) || "Something went wrong.";
+}
 async function setupCheck(body) {
-  const r = await fetch("/api/setup-check", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  let r;
+  try { r = await fetch("/api/setup-check", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }); } catch (e) { throw new Error(netError(e)); }
   const j = await r.json().catch(() => null);
   if (!r.ok || !j) throw new Error((j && j.error && j.error.message) || "The local server answered HTTP " + r.status + ".");
   return j;
@@ -974,7 +980,7 @@ async function send() {
     }
   } catch (err) {
     if (err.name === "AbortError") a.stopped = true;
-    else a.error = (err && err.message) || "Something went wrong.";
+    else a.error = netError(err);
   } finally {
     a.live = false; delete a.status; ctrl = null; setBusy(false);
     if (!a.content && !a.error && !a.stopped) a.error = "The model returned nothing.";

@@ -32,7 +32,10 @@ const unsupported = (kind: string) =>
 function buildProvider(kind: string, env: Env, modelOverride?: string, warn: (msg: string) => void = () => {}): Provider {
   const need = (...keys: string[]) => {
     const missing = keys.filter((k) => !env[k]);
-    if (missing.length) throw new Error(`${kind} needs ${missing.join(", ")}`);
+    if (missing.length) {
+      const hint = kind === "groq" ? ` (get a key at https://console.groq.com/keys and start with GROQ_API_KEY=gsk_..., or use an all-ollama ATTIC_TIERS)` : "";
+      throw new Error(`${kind} needs ${missing.join(", ")}${hint}`);
+    }
   };
   const modelFor = (envKey: string) => {
     const m = modelOverride ?? env[envKey];
@@ -93,7 +96,7 @@ export function providersFromEnv(env: Env = process.env, warn: (msg: string) => 
   const bad = specs.find((s) => s.kind !== "mock" && !(SUPPORTED_PROVIDERS as readonly string[]).includes(s.kind));
   if (bad) throw new Error(unsupported(bad.kind));
   if (specs.some((s) => PAID_CAPABLE.has(s.kind)) && env.ATTIC_ALLOW_REAL !== "1") {
-    throw new Error("Hosted providers requested but ATTIC_ALLOW_REAL=1 is not set. Refusing (they can cost money).");
+    throw new Error("Hosted providers requested but ATTIC_ALLOW_REAL=1 is not set. Refusing (they can cost money). Add ATTIC_ALLOW_REAL=1 to opt in, or use only ollama tiers.");
   }
   const table = priceTable(env);
   let warned = false; // one OLLAMA_URL warning per startup, not one per tier
@@ -512,6 +515,18 @@ export function createApp(config: AppOptions) {
   return app;
 }
 
+/** One plain sentence for a failed listen, with the fix (the busy-port case is the common one). */
+export function listenError(e: unknown, hostname: string, port: number): string {
+  const code = (e as { code?: string })?.code;
+  const msg = e instanceof Error ? e.message : String(e);
+  if (code === "EADDRINUSE" || /in use/i.test(msg)) {
+    return `port ${port} is already in use (another Attic, or another dev server). Stop it, or pick another port: PORT=${port === 3000 ? 3001 : port + 1} bun start`;
+  }
+  if (code === "EACCES") return `no permission to listen on ${hostname}:${port}. Use a port above 1024, for example PORT=3001.`;
+  if (code === "EADDRNOTAVAIL") return `${hostname} isn't an address on this machine (ATTIC_HOST). Leave ATTIC_HOST unset for 127.0.0.1.`;
+  return `couldn't listen on ${hostname}:${port}: ${msg}`;
+}
+
 if (import.meta.main) {
   // Models come from the tier ladder (ATTIC_TIERS). The roles file (roles.json, or ATTIC_ROLES_FILE) only tunes
   // switching, the gate and context. Any bad setting stops startup with one plain message, not a stack trace.
@@ -542,9 +557,22 @@ if (import.meta.main) {
     ...(isDemo && { demo: demoOptionsFromEnv() }),
   });
   const port = Number(process.env.PORT ?? 3000);
-  Bun.serve({ hostname: process.env.ATTIC_HOST ?? (isDemo ? "0.0.0.0" : "127.0.0.1"), port, fetch: app.fetch, idleTimeout: 120 });
+  const hostname = process.env.ATTIC_HOST ?? (isDemo ? "0.0.0.0" : "127.0.0.1");
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    console.error(`Attic can't start: PORT "${process.env.PORT}" is not a port number (0-65535).`);
+    process.exit(1);
+  }
+  let server: ReturnType<typeof Bun.serve>;
+  try {
+    server = Bun.serve({ hostname, port, fetch: app.fetch, idleTimeout: 120 });
+  } catch (e) {
+    console.error(`Attic can't start: ${listenError(e, hostname, port)}`);
+    process.exit(1);
+  }
+  // Print the address actually bound (PORT=0 picks a free one). localhost works too unless ATTIC_HOST says otherwise.
+  const shown = hostname === "0.0.0.0" || hostname === "::" ? "localhost" : hostname.includes(":") ? `[${hostname}]` : hostname;
   console.log(
-    `Attic listening on http://localhost:${port}  tiers: ` +
+    `Attic listening on http://${shown}:${server.port}  (chat: /  inspector: /inspector  API: /v1)  tiers: ` +
       tiers.map((t) => `${t.name}${t.model ? `(${t.model})` : ""}`).join(" -> "),
   );
 }

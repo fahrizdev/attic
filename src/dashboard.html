@@ -553,6 +553,11 @@ async function streamRequest(body, headers, on) {
 }
 
 let sending = false;
+// fetch() rejects with a bare TypeError ("Failed to fetch" / "Load failed") when the local server is gone.
+function netError(e) {
+  if (e && e.name === "TypeError" && /fetch|load failed|network/i.test(e.message)) return window.attic ? "The local Attic server isn't responding. Quit and reopen Attic." : "Can't reach the Attic server at " + location.host + ". Is `bun start` still running?";
+  return (e && e.message) || "Something went wrong.";
+}
 async function send(failure) {
   if (sending) return;
   let text = $("prompt").value.trim();
@@ -596,7 +601,7 @@ async function send(failure) {
       try { await streamRequest(base, { "x-attic-pin-tier": "top" }, { summary: (s) => cmpRecord(s, true) }); } catch {}
       meta.textContent = meta.textContent.replace(" · timing the top tier alone…", "");
     }
-  } catch (e) { meta.textContent = e.message; meta.classList.add("err"); }
+  } catch (e) { meta.textContent = netError(e); meta.classList.add("err"); }
   tlStop(); sending = false; document.querySelectorAll("#send, [data-fail]").forEach((b) => (b.disabled = false)); refresh();
 }
 
