@@ -1,16 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { createApp, rolesProviders } from "./src/index.ts";
-import { defaultRoles } from "./src/roles.ts";
+import { createApp, stepModels } from "./src/index.ts";
 import { MOCK_PRICES } from "./src/pricing.ts";
 import { MockProvider } from "./src/providers/mock.ts";
 
 const PROMPT = "Design the architecture for a todo app, then write the boilerplate and docs for it, then review the core logic for bugs.";
 
 async function run(env: Record<string, string>) {
-  const rp = rolesProviders(defaultRoles(), env);
-  if ("error" in rp) throw new Error(rp.error);
   const m = new MockProvider("mock");
-  const app = createApp({ tiers: [m, m], steps: { models: rp.models }, log: () => {} } as never);
+  const app = createApp({ tiers: [m, m], steps: { models: stepModels([m, m], env) }, log: () => {} } as never);
   const res = await app.request("http://127.0.0.1/v1/chat/completions", {
     method: "POST",
     headers: { "content-type": "application/json", "x-attic-mode": "steps", "x-attic-events": "1" },
@@ -30,12 +27,12 @@ async function run(env: Record<string, string>) {
 
 describe("ATTIC_MOCK_ROLES=1", () => {
   test("builds two distinct mock models with distinct illustrative prices", () => {
-    const rp = rolesProviders(defaultRoles(), { ATTIC_MOCK_ROLES: "1" });
-    if ("error" in rp) throw new Error(rp.error);
-    expect(rp.models.cheap.name).toBe("mock:cheap");
-    expect(rp.models.strong.name).toBe("mock:strong");
-    expect(rp.models.cheap.pricing).toEqual(MOCK_PRICES.cheap);
-    expect(rp.models.strong.pricing).toEqual(MOCK_PRICES.strong);
+    const m = new MockProvider("mock");
+    const models = stepModels([m, m], { ATTIC_MOCK_ROLES: "1" });
+    expect(models.cheap.name).toBe("mock:cheap");
+    expect(models.strong.name).toBe("mock:strong");
+    expect(models.cheap.pricing).toEqual(MOCK_PRICES.cheap);
+    expect(models.strong.pricing).toEqual(MOCK_PRICES.strong);
     expect(MOCK_PRICES.illustrative).toBe(true);
     expect(MOCK_PRICES.strong.outPerM / MOCK_PRICES.cheap.outPerM).toBeGreaterThanOrEqual(3);
   });

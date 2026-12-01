@@ -486,8 +486,8 @@ if (window.attic) {
     drawTiers(); drawKeys();
   }));
   let st = null, tiers = [];
-  const KEYED = ["groq", "openai", "gemini", "anthropic"];
-  const PLACEHOLDER = { groq: "openai/gpt-oss-20b", ollama: "gemma3:12b", openai: "model id", gemini: "model id", anthropic: "model id" };
+  const KEYED = ["groq"]; // ollama needs no key
+  const PLACEHOLDER = { groq: "openai/gpt-oss-20b", ollama: "gemma3:12b" };
 
   function drawTiers() {
     const box = $("tierRows"); box.replaceChildren();
@@ -526,7 +526,8 @@ if (window.attic) {
     st = await window.attic.getSettings(); removed = new Set(); keyInputs = {};
     tiers = st.tiers.map((t) => ({ ...t }));
     $("snip").textContent = "http://127.0.0.1:" + st.port + "/v1";
-    $("encNote").hidden = st.encryptionAvailable; $("dlgErr").textContent = "";
+    $("encNote").hidden = st.encryptionAvailable; $("dlgErr").classList.remove("err");
+    $("dlgErr").textContent = (st.notices || []).join(" "); // settings that were dropped or didn't start
     drawTiers(); drawKeys(); $("dlg").showModal();
   }
   $("settingsBtn").onclick = openSettings;

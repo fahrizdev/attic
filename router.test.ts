@@ -304,7 +304,7 @@ describe("monitor + safety", () => {
   });
 
   test("real providers are refused without ATTIC_ALLOW_REAL=1", () => {
-    expect(() => providersFromEnv({ ATTIC_PRIMARY: "gemini", GEMINI_API_KEY: "x", GEMINI_MODEL: "m" })).toThrow(/ALLOW_REAL/);
+    expect(() => providersFromEnv({ ATTIC_PRIMARY: "groq", GROQ_API_KEY: "x", GROQ_MODEL: "m" })).toThrow(/ALLOW_REAL/);
     const { primary, fallback } = providersFromEnv({});
     expect(primary).toBeInstanceOf(MockProvider);
     expect(fallback).toBeInstanceOf(MockProvider);
@@ -412,8 +412,42 @@ describe("provider registry", () => {
     expect(providersFromEnv({ ...base, ATTIC_ALLOW_REAL: "1" }).fallback.name).toBe("groq");
   });
 
-  test("unknown provider name is rejected", () => {
-    expect(() => providersFromEnv({ ATTIC_PRIMARY: "nope" })).toThrow(/unknown provider/);
+  test("unsupported providers are rejected up front, even with keys and ALLOW_REAL set", () => {
+    expect(() => providersFromEnv({ ATTIC_PRIMARY: "nope" })).toThrow(/"nope" isn't supported/);
+    for (const kind of ["openai", "gemini", "anthropic", "cerebras"]) {
+      const env = { ATTIC_TIERS: `${kind}:m,groq:b`, ATTIC_ALLOW_REAL: "1", GROQ_API_KEY: "k", OPENAI_API_KEY: "k", GEMINI_API_KEY: "k", ANTHROPIC_API_KEY: "k", CEREBRAS_API_KEY: "k" };
+      expect(() => providersFromEnv(env)).toThrow(/isn't supported in this build; use groq or ollama/);
+    }
+  });
+
+  test("OLLAMA_HOST is the standard: bare host:port, a full URL, a trailing /v1 and 0.0.0.0 all work", () => {
+    const url = (env: Record<string, string>) =>
+      (providersFromEnv({ ATTIC_TIERS: "ollama:a,ollama:b", ...env }, () => {}).primary as unknown as { baseUrl: string }).baseUrl;
+    expect(url({})).toBe("http://127.0.0.1:11434/v1");
+    expect(url({ OLLAMA_HOST: "127.0.0.1:11434" })).toBe("http://127.0.0.1:11434/v1");
+    expect(url({ OLLAMA_HOST: "0.0.0.0" })).toBe("http://127.0.0.1:11434/v1");
+    expect(url({ OLLAMA_HOST: "http://gpu-box:8080/" })).toBe("http://gpu-box:8080/v1");
+    expect(url({ OLLAMA_HOST: "http://gpu-box:8080/v1" })).toBe("http://gpu-box:8080/v1");
+    expect(url({ OLLAMA_HOST: "https://ollama.example" })).toBe("https://ollama.example/v1");
+    expect(() => url({ OLLAMA_HOST: "ftp://x" })).toThrow(/http or https/);
+  });
+
+  test("OLLAMA_URL still works when OLLAMA_HOST is unset, with one deprecation warning; OLLAMA_HOST wins", () => {
+    const warnings: string[] = [];
+    const { tiers } = providersFromEnv({ ATTIC_TIERS: "ollama:a,ollama:b", OLLAMA_URL: "http://old:11434/v1" }, (m) => warnings.push(m));
+    expect((tiers[0] as unknown as { baseUrl: string }).baseUrl).toBe("http://old:11434/v1");
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("OLLAMA_URL is deprecated");
+    const both: string[] = [];
+    const t2 = providersFromEnv({ ATTIC_TIERS: "ollama:a,ollama:b", OLLAMA_URL: "http://old", OLLAMA_HOST: "new:1" }, (m) => both.push(m));
+    expect((t2.primary as unknown as { baseUrl: string }).baseUrl).toBe("http://new:1/v1");
+    expect(both).toEqual([]);
+  });
+
+  test("a local Ollama model costs nothing per token; Groq models carry the listed price", () => {
+    const { tiers } = providersFromEnv({ ATTIC_TIERS: "ollama:qwen3:8b,groq:openai/gpt-oss-120b", ATTIC_ALLOW_REAL: "1", GROQ_API_KEY: "k" });
+    expect(tiers[0]!.pricing).toEqual({ inPerM: 0, outPerM: 0 });
+    expect(tiers[1]!.pricing).toEqual({ inPerM: 0.15, outPerM: 0.6 });
   });
 });
 

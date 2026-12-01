@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { classify, expectedTokens, fallbackPlan, parsePlanJSON, planLLM, planRules } from "./src/planner.ts";
 import type { Provider } from "./src/types.ts";
-import { DEFAULT_SWITCH, defaultRoles, parseRoles } from "./src/roles.ts";
+import { DEFAULT_SWITCH, MIN_PRICE_RATIO, defaultRoles, parseRoles } from "./src/roles.ts";
+import rolesJson from "./roles.json" with { type: "json" };
 import { decideSwitch, type ModelRef } from "./src/switch.ts";
 
 const kinds = (t: string) => planRules(t).steps.map((s) => `${s.kind}/${s.role}`);
@@ -46,21 +47,26 @@ describe("planner rules", () => {
 });
 
 describe("roles config", () => {
-  test("the shipped roles.json is valid and uses Groq's two models", () => {
-    const r = defaultRoles();
-    expect(r.roles.cheap).toBe("groq:openai/gpt-oss-20b");
-    expect(r.roles.strong).toBe("groq:openai/gpt-oss-120b");
+  test("the shipped roles.json is valid, picks no models, and uses the single 2x price-gap threshold", () => {
+    const warnings: string[] = [];
+    const r = parseRoles(rolesJson, (m) => warnings.push(m));
+    expect(warnings).toEqual([]);
+    expect("roles" in rolesJson).toBe(false);
+    expect(r).toEqual(defaultRoles());
     expect(r.switch).toEqual(DEFAULT_SWITCH);
+    expect(r.gate.minPriceRatio).toBe(MIN_PRICE_RATIO);
+    expect(r.switch.minOutputPriceRatio).toBe(MIN_PRICE_RATIO);
+    expect(MIN_PRICE_RATIO).toBe(2);
   });
-  test("OpenAI and xAI are refused with a clear message; unknown providers too", () => {
-    expect(() => parseRoles({ roles: { cheap: "openai:gpt-x", strong: "groq:m" } })).toThrow(/openai models aren't supported/);
-    expect(() => parseRoles({ roles: { cheap: "xai:grok", strong: "groq:m" } })).toThrow(/xai models aren't supported/);
-    expect(() => parseRoles({ roles: { cheap: "nope:m", strong: "groq:m" } })).toThrow(/unknown provider/);
-    expect(() => parseRoles({ roles: { cheap: "groq", strong: "groq:m" } })).toThrow(/provider:model/);
-    expect(() => parseRoles({ roles: { cheap: "gemini:g", strong: "anthropic:a" }, switch: { minOutputPriceRatio: 0.5 } })).toThrow(/switch/);
+  test("a legacy roles block is ignored with a warning: it can never override the user's selected models", () => {
+    const warnings: string[] = [];
+    const r = parseRoles({ roles: { cheap: "openai:gpt-x", strong: "gemini:g" } }, (m) => warnings.push(m));
+    expect("roles" in r).toBe(false);
+    expect(warnings[0]).toContain("selected tiers");
   });
-  test("cerebras, gemini and anthropic are accepted", () => {
-    expect(parseRoles({ roles: { cheap: "cerebras:llama", strong: "anthropic:claude-sonnet-5-5" } }).roles.cheap).toBe("cerebras:llama");
+  test("nonsense values are rejected", () => {
+    expect(() => parseRoles({ switch: { minOutputPriceRatio: 0.5 } })).toThrow(/switch/);
+    expect(() => parseRoles([])).toThrow();
   });
 });
 
@@ -84,23 +90,49 @@ describe("decideSwitch", () => {
     expect(d).toMatchObject({ role: "strong", action: "switch" });
     expect(d.rereadCostUSD).toBeCloseTo((2000 * 0.2) / 1e6, 12);
   });
-  test("downgrade needs a long output...", () => {
-    expect(run(step("cheap", "boilerplate", 2200), strong, { models: { cheap, strong: { ...strong, pricing: { inPerM: 0.2, outPerM: 0.6 } } } })).toMatchObject({ role: "cheap", action: "switch" });
+  test("downgrade is decided on cost: cheap input x context + cheap output vs staying", () => {
+    const d = run(step("cheap", "research", 700), strong);
+    expect(d).toMatchObject({ role: "cheap", action: "switch" });
+    // move = 0.1*2000 + 0.5*700 = 550 ; stay = 0.2*2000 + 1.5*700 = 1450 (per 1e6)
+    expect(d.reason).toContain("cheaper: ~$0.00055");
+    expect(d.reason).toContain("staying on g:120b");
+    expect(d.rereadCostUSD).toBeCloseTo((2000 * 0.1) / 1e6, 12);
   });
-  test("...or a 3x cheaper output price...", () => {
-    expect(run(step("cheap", "research", 700), strong)).toMatchObject({ role: "cheap", action: "switch" }); // 1.5 / 0.5 = 3x
+  test("Groq's real 2x pair switches down on cost, even for a short step", () => {
+    const g20: ModelRef = { id: "groq:openai/gpt-oss-20b", pricing: { inPerM: 0.075, outPerM: 0.3 } };
+    const g120: ModelRef = { id: "groq:openai/gpt-oss-120b", pricing: { inPerM: 0.15, outPerM: 0.6 } };
+    const d = run(step("cheap", "research", 200), g120, { models: { cheap: g20, strong: g120 } });
+    expect(d).toMatchObject({ role: "cheap", action: "switch" });
   });
-  test("...otherwise it stays on the strong model and says why", () => {
-    const strong2 = { id: "g:120b", pricing: { inPerM: 0.2, outPerM: 1.0 } }; // only 2x
-    const d = run(step("cheap", "research", 700), strong2, { models: { cheap, strong: strong2 } });
+  test("a cheap cached-input rate on the current model can make staying cheaper: then it stays and says why", () => {
+    const cachedStrong: ModelRef = { id: "s", pricing: { inPerM: 0.2, outPerM: 0.55, cachedInPerM: 0.01 } };
+    const d = run(step("cheap", "research", 100), cachedStrong, { models: { cheap, strong: cachedStrong }, contextTokens: 50_000 });
+    // move = 0.1*50000 + 0.5*100 = 5050 ; stay = 0.01*50000 + 0.55*100 = 555
     expect(d).toMatchObject({ role: "strong", action: "stay" });
-    expect(d.reason).toContain("short step");
+    expect(d.reason).toContain("no saving");
+  });
+  test("prices known but context unknown: the 2x rule decides, and exactly 2x (0.6 / 0.3) counts", () => {
+    const s2: ModelRef = { id: "s2", pricing: { inPerM: 0.15, outPerM: 0.6 } };
+    const c2: ModelRef = { id: "c2", pricing: { inPerM: 0.075, outPerM: 0.3 } };
+    expect(run(step("cheap", "research", 100), s2, { models: { cheap: c2, strong: s2 }, contextTokens: null })).toMatchObject({ action: "switch" });
+    const s19: ModelRef = { id: "s19", pricing: { inPerM: 0.15, outPerM: 0.57 } }; // 1.9x
+    const d = run(step("cheap", "research", 100), s19, { models: { cheap: c2, strong: s19 }, contextTokens: null });
+    expect(d).toMatchObject({ role: "strong", action: "stay" });
+    expect(d.reason).toContain("only 1.9x");
+  });
+  test("a free local cheap model under a paid strong one: switching down is always cheaper", () => {
+    const local: ModelRef = { id: "ollama:qwen", pricing: { inPerM: 0, outPerM: 0 } };
+    expect(run(step("cheap", "research", 50), strong, { models: { cheap: local, strong } })).toMatchObject({ role: "cheap", action: "switch" });
+    expect(run(step("cheap", "research", 50), strong, { models: { cheap: local, strong }, contextTokens: null }).reason).toContain("free vs paid");
   });
   test("unknown prices: only the length rule can trigger a downgrade; re-read cost is null", () => {
     const bare = { id: "x:1" };
     const d = decideSwitch({ step: step("cheap", "research", 700), prev: strong, models: { cheap: bare, strong }, contextTokens: 500, cfg: DEFAULT_SWITCH });
     expect(d.action).toBe("stay");
+    expect(d.reason).toContain("short step");
     expect(d.rereadCostUSD).toBeNull();
+    const long = decideSwitch({ step: step("cheap", "boilerplate", 2200), prev: strong, models: { cheap: bare, strong }, contextTokens: 500, cfg: DEFAULT_SWITCH });
+    expect(long).toMatchObject({ role: "cheap", action: "switch" });
   });
 });
 

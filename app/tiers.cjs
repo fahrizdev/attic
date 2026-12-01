@@ -1,7 +1,6 @@
 // Default cheap/strong tiers for first-run setup. Pure: no Electron, no network. Used by main.cjs, covered by onboarding tests.
-const DEFAULTS = {
+const DEFAULTS = { // groq is the only supported hosted provider (ollama tiers come from the local model list)
   groq: ["openai/gpt-oss-20b", "openai/gpt-oss-120b"],
-  anthropic: ["claude-haiku-5-5", "claude-sonnet-5-5"],
 };
 
 // "7b", "70B", "8x7b", "270m" -> parameter count in billions; null when the name says nothing.

@@ -25,12 +25,35 @@ describe("worth routing? gate", () => {
     expect(g.predictedSavingsPct).toBeNull();
   });
 
-  test("a price gap under 3x fails with the gap in the reason", () => {
+  test("Groq's real 2x pair (0.3 / 0.6) clears the price-gap check: the same 2x threshold the router uses", () => {
     const g = gate("Plan, build and review a page", { cheap: model("small", { inPerM: 0.075, outPerM: 0.3 }), strong: model("big", { inPerM: 0.15, outPerM: 0.6 }) });
-    expect(g.pass).toBe(false);
     expect(g.priceRatio).toBeCloseTo(2, 5);
-    expect(g.reason).toContain("only 2.0x");
+    expect(g.reason).not.toContain("price gap is only");
+    expect(g.predictedSavingsPct).not.toBeNull(); // it went on to predict the saving
+  });
+
+  test("a price gap under 2x fails with the gap in the reason", () => {
+    const g = gate("Plan, build and review a page", { cheap: model("small", { inPerM: 0.1, outPerM: 0.3 }), strong: model("big", { inPerM: 0.15, outPerM: 0.57 }) });
+    expect(g.pass).toBe(false);
+    expect(g.reason).toContain("only 1.9x (needs 2x)");
     expect(g.reason).toContain("big runs the whole task");
+    expect(g.predictedSavingsPct).toBeNull();
+  });
+
+  test("an all-local (free) ladder can't save money: it says so instead of claiming a saving", () => {
+    const free = { inPerM: 0, outPerM: 0 };
+    const g = gate("Plan, build and review a page", { cheap: model("ollama:small", free), strong: model("ollama:big", free) });
+    expect(g.pass).toBe(false);
+    expect(g.reason).toContain("costs nothing per token");
+    expect(g.predictedSavingsPct).toBeNull();
+  });
+
+  test("a free local cheap model under a paid strong one is no price-gap failure; the ratio is recorded as null", () => {
+    const g = gate("Plan, build and review a page", { cheap: model("ollama:small", { inPerM: 0, outPerM: 0 }), strong });
+    expect(g.priceRatio).toBeNull();
+    expect(g.reason).not.toContain("price gap is only");
+    expect(g.predictedSavingsPct!).toBeGreaterThan(0);
+    expect(g.predictedRoutedUSD!).toBeLessThan(g.predictedSingleUSD!);
   });
 
   test("a wide gap with a long cheap step passes and predicts a real saving", () => {
@@ -58,11 +81,11 @@ describe("worth routing? gate", () => {
   });
 
   test("roles.json can tune the gate and the diet, and rejects nonsense", () => {
-    const r = parseRoles({ roles: { cheap: "groq:a", strong: "groq:b" }, gate: { minPriceRatio: 5, minSavingsPct: 25 }, context: { mode: "full", prevMaxChars: 5000 } });
+    const r = parseRoles({ gate: { minPriceRatio: 5, minSavingsPct: 25 }, context: { mode: "full", prevMaxChars: 5000 } });
     expect(r.gate).toMatchObject({ enabled: true, minPriceRatio: 5, minSavingsPct: 25 });
     expect(r.context).toMatchObject({ mode: "full", prevMaxChars: 5000, summaryChars: 240 });
-    expect(() => parseRoles({ roles: { cheap: "groq:a", strong: "groq:b" }, gate: { minSavingsPct: 150 } })).toThrow(/gate/);
-    expect(() => parseRoles({ roles: { cheap: "groq:a", strong: "groq:b" }, context: { mode: "weird" } })).toThrow(/context/);
+    expect(() => parseRoles({ gate: { minSavingsPct: 150 } })).toThrow(/gate/);
+    expect(() => parseRoles({ context: { mode: "weird" } })).toThrow(/context/);
   });
 });
 
@@ -85,9 +108,9 @@ describe("the gate in the router", () => {
   const sse = (raw: string) => raw.split("\n").filter((l) => l.startsWith("data: ") && l !== "data: [DONE]").map((l) => JSON.parse(l.slice(6)));
   const body = { stream: true, messages: [{ role: "user", content: "Plan, build and review a small landing page" }] };
 
-  test("a 2x price gap: the whole task runs on the strong model, untouched, and costs exactly the baseline", async () => {
+  test("a price gap under 2x: the whole task runs on the strong model, untouched, and costs exactly the baseline", async () => {
     const cheap = spy("small", "cheap answer words that should never be used here", { inPerM: 0.1, outPerM: 0.3 });
-    const big = spy("big", "the strong model answers the entire request in one go", { inPerM: 0.2, outPerM: 0.6 });
+    const big = spy("big", "the strong model answers the entire request in one go", { inPerM: 0.2, outPerM: 0.57 }); // 1.9x
     const app = createApp({ tiers: [cheap, big], log: () => {}, steps: { models: { cheap, strong: big } } });
     const chunks = sse(await (await post(app, body)).text());
     const sum = chunks.find((c) => c.attic?.summary).attic.summary;
@@ -95,7 +118,7 @@ describe("the gate in the router", () => {
     expect(big.calls.length).toBe(1);
     expect(big.calls[0]!.messages[0]!.content).toBe(body.messages[0]!.content); // request sent untouched: no stage instructions
     expect(sum.gate).toMatchObject({ pass: false });
-    expect(sum.gate.reason).toContain("price gap is only 2.0x");
+    expect(sum.gate.reason).toContain("price gap is only 1.9x");
     expect(sum.steps).toHaveLength(1);
     expect(sum.steps[0].reason).toContain("single model, routing skipped");
     expect(sum.costUSD).toBeCloseTo(sum.baselineCostUSD, 12); // by design: never more than the single-model baseline

@@ -1,6 +1,6 @@
 import type { Plan } from "./planner.ts";
 import type { ContextConfig, GateConfig, Role, SwitchConfig } from "./roles.ts";
-import { decideSwitch, type ModelRef } from "./switch.ts";
+import { RATIO_EPS, decideSwitch, fmtRatio, priceRatio, type ModelRef } from "./switch.ts";
 
 export interface GateDecision {
   /** true = run the plan step by step. false = run the whole task on the strong model. */
@@ -72,20 +72,25 @@ export function evaluateGate(
     const who = !cheap.pricing ? cheap.id : strong.id;
     return { pass: false, reason: `no listed price for ${who}, so a saving can't be predicted: using ${strong.id} alone`, ...none };
   }
-  const ratio = strong.pricing.outPerM / cheap.pricing.outPerM;
-  if (ratio < gate.minPriceRatio) {
+  const ratio = priceRatio(strong.pricing.outPerM, cheap.pricing.outPerM);
+  // Infinity (free cheap model, paid strong one) is not JSON-safe: record null; the reason says "free vs paid".
+  const shownRatio = Number.isFinite(ratio) ? ratio : null;
+  if (strong.pricing.inPerM === 0 && strong.pricing.outPerM === 0) {
+    return { pass: false, reason: `${strong.id} costs nothing per token (local), so routing can't save money: it runs the whole task`, ...none, priceRatio: shownRatio };
+  }
+  if (ratio + RATIO_EPS < gate.minPriceRatio) {
     return {
       pass: false,
-      reason: `the price gap is only ${ratio.toFixed(1)}x (needs ${gate.minPriceRatio}x): switching models can't pay for re-sending the context, so ${strong.id} runs the whole task`,
+      reason: `the price gap is only ${fmtRatio(ratio)} (needs ${gate.minPriceRatio}x): switching models can't pay for re-sending the context, so ${strong.id} runs the whole task`,
       ...none,
-      priceRatio: ratio,
+      priceRatio: shownRatio,
     };
   }
   const { routedUSD, singleUSD } = predictRouting(plan, models, promptChars, switchCfg, context);
   const pct = singleUSD! > 0 ? (1 - routedUSD! / singleUSD!) * 100 : 0;
-  const base = { predictedRoutedUSD: routedUSD, predictedSingleUSD: singleUSD, predictedSavingsPct: Math.round(pct * 10) / 10, priceRatio: ratio };
+  const base = { predictedRoutedUSD: routedUSD, predictedSingleUSD: singleUSD, predictedSavingsPct: Math.round(pct * 10) / 10, priceRatio: shownRatio };
   if (pct < gate.minSavingsPct) {
     return { pass: false, reason: `predicted saving is only ${pct.toFixed(0)}% after re-sending context (needs ${gate.minSavingsPct}%): ${strong.id} runs the whole task`, ...base };
   }
-  return { pass: true, reason: `predicted saving ${pct.toFixed(0)}% at a ${ratio.toFixed(1)}x price gap`, ...base };
+  return { pass: true, reason: `predicted saving ${pct.toFixed(0)}% at a ${fmtRatio(ratio)} price gap`, ...base };
 }

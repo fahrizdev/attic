@@ -4,11 +4,10 @@ import dashboardPath from "./dashboard.html" with { type: "file" };
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { DemoGuard, demoOptionsFromEnv, type DemoOptions } from "./demo.ts";
-import { AnthropicProvider } from "./providers/anthropic.ts";
-import { GeminiProvider } from "./providers/gemini.ts";
 import { MockProvider } from "./providers/mock.ts";
 import { OpenAICompatProvider } from "./providers/openaiCompat.ts";
-import { DEFAULT_CONTEXT, DEFAULT_GATE, DEFAULT_SWITCH, defaultRoles, parseRoles, splitSpec, type ContextConfig, type GateConfig, type Role, type RolesConfig, type SwitchConfig } from "./roles.ts";
+import { DEFAULT_CONTEXT, DEFAULT_GATE, DEFAULT_SWITCH, defaultRoles, parseRoles, type ContextConfig, type GateConfig, type Role, type RolesConfig, type SwitchConfig } from "./roles.ts";
+import { ollamaHostFromEnv } from "./ollama.ts";
 import { route, tiersOf, type RouterConfig } from "./router.ts";
 import { planLLM } from "./planner.ts";
 import { routeSteps, type StepConfig, type StepsResult } from "./stepRouter.ts";
@@ -20,9 +19,16 @@ import { INJECTED_FAILURES, type ChatMessage, type ChatRequest, type Pricing, ty
 export type AppConfig = Omit<RouterConfig, "stallMs" | "firstTokenMs"> &
   Partial<Pick<RouterConfig, "stallMs" | "firstTokenMs">>;
 
-const PAID_CAPABLE = new Set(["groq", "gemini", "anthropic", "cerebras"]);
+type Env = Record<string, string | undefined>;
 
-function buildProvider(kind: string, env: Record<string, string | undefined>, modelOverride?: string): Provider {
+/** Providers this build supports and tests. Anything else is rejected up front with a clear message. */
+export const SUPPORTED_PROVIDERS = ["groq", "ollama"] as const;
+/** Hosted (billed) providers: need ATTIC_ALLOW_REAL=1 plus a key. */
+const PAID_CAPABLE = new Set(["groq"]);
+const unsupported = (kind: string) =>
+  `provider "${kind}" isn't supported in this build; use groq or ollama (or mock for keyless testing)`;
+
+function buildProvider(kind: string, env: Env, modelOverride?: string, warn: (msg: string) => void = () => {}): Provider {
   const need = (...keys: string[]) => {
     const missing = keys.filter((k) => !env[k]);
     if (missing.length) throw new Error(`${kind} needs ${missing.join(", ")}`);
@@ -36,7 +42,7 @@ function buildProvider(kind: string, env: Record<string, string | undefined>, mo
     case "ollama":
       return new OpenAICompatProvider({
         name: "ollama",
-        baseUrl: env.OLLAMA_URL ?? "http://localhost:11434/v1",
+        baseUrl: `${ollamaHostFromEnv(env, warn)}/v1`,
         model: modelFor("OLLAMA_MODEL"),
       });
     case "groq":
@@ -47,43 +53,32 @@ function buildProvider(kind: string, env: Record<string, string | undefined>, mo
         model: modelFor("GROQ_MODEL"),
         apiKey: env.GROQ_API_KEY,
       });
-    case "cerebras":
-      need("CEREBRAS_API_KEY");
-      return new OpenAICompatProvider({
-        name: "cerebras",
-        baseUrl: "https://api.cerebras.ai/v1",
-        model: modelFor("CEREBRAS_MODEL"),
-        apiKey: env.CEREBRAS_API_KEY,
-      });
-    case "gemini":
-      need("GEMINI_API_KEY");
-      return new GeminiProvider(env.GEMINI_API_KEY!, modelFor("GEMINI_MODEL"));
-    case "anthropic":
-      need("ANTHROPIC_API_KEY");
-      return new AnthropicProvider(env.ANTHROPIC_API_KEY!, modelFor("ANTHROPIC_MODEL"));
     default:
-      throw new Error(`unknown provider "${kind}" (use groq, gemini, cerebras or anthropic; mock and ollama for local testing)`);
+      throw new Error(unsupported(kind));
   }
 }
 
+/** Listed price for the model. A local Ollama model with no listed price costs nothing per token. */
 function withPricing(p: Provider, table: Record<string, Pricing>): Provider {
   if (p.model && table[p.model]) p.pricing = table[p.model];
+  else if (p.name === "ollama") p.pricing = { inPerM: 0, outPerM: 0 };
   return p;
 }
 
 /**
  * Providers from env, cheapest tier first. Mock by default.
  *  - ATTIC_TIERS="groq:openai/gpt-oss-20b,groq:openai/gpt-oss-120b"  (any number of tiers, "kind:model")
- *  - or ATTIC_PRIMARY / ATTIC_FALLBACK = mock | ollama | groq | gemini | cerebras | anthropic
- * Ollama is local and needs no flag; hosted providers need ATTIC_ALLOW_REAL=1 plus keys.
+ *  - or ATTIC_PRIMARY / ATTIC_FALLBACK = mock | ollama | groq
+ * Ollama is local and needs no flag (server: OLLAMA_HOST); Groq needs ATTIC_ALLOW_REAL=1 plus GROQ_API_KEY.
+ * Every tier is checked before anything is built, so a bad setting fails with one clear message.
  */
-export function providersFromEnv(env: Record<string, string | undefined> = process.env): {
+export function providersFromEnv(env: Env = process.env, warn: (msg: string) => void = (m) => console.warn(`warning: ${m}`)): {
   primary: Provider;
   fallback: Provider;
   tiers: Provider[];
 } {
-  const mockGemini = new MockProvider("gemini", { firstTokenDelayMs: 40, tokenDelayMs: 15, jitterMs: 10 });
-  const mockClaude = new MockProvider("claude", { firstTokenDelayMs: 60, tokenDelayMs: 20, jitterMs: 10 });
+  const mockPrimary = new MockProvider("mock-primary", { firstTokenDelayMs: 40, tokenDelayMs: 15, jitterMs: 10 });
+  const mockFallback = new MockProvider("mock-fallback", { firstTokenDelayMs: 60, tokenDelayMs: 20, jitterMs: 10 });
   const specs: { kind: string; model?: string }[] = env.ATTIC_TIERS
     ? env.ATTIC_TIERS.split(",")
         .map((t) => t.trim())
@@ -94,48 +89,65 @@ export function providersFromEnv(env: Record<string, string | undefined> = proce
         })
     : [{ kind: env.ATTIC_PRIMARY ?? "mock" }, { kind: env.ATTIC_FALLBACK ?? "mock" }];
   if (specs.length < 2) throw new Error("ATTIC_TIERS needs at least 2 tiers (cheapest first)");
+  const bad = specs.find((s) => s.kind !== "mock" && !(SUPPORTED_PROVIDERS as readonly string[]).includes(s.kind));
+  if (bad) throw new Error(unsupported(bad.kind));
   if (specs.some((s) => PAID_CAPABLE.has(s.kind)) && env.ATTIC_ALLOW_REAL !== "1") {
     throw new Error("Hosted providers requested but ATTIC_ALLOW_REAL=1 is not set. Refusing (they can cost money).");
   }
   const table = priceTable(env);
+  let warned = false; // one OLLAMA_URL warning per startup, not one per tier
+  const warnOnce = (m: string) => {
+    if (!warned) warn(m);
+    warned = true;
+  };
   const tiers = specs.map((s, i) =>
-    s.kind === "mock" ? (i === 0 ? mockGemini : mockClaude) : withPricing(buildProvider(s.kind, env, s.model), table),
+    s.kind === "mock" ? (i === 0 ? mockPrimary : mockFallback) : withPricing(buildProvider(s.kind, env, s.model, warnOnce), table),
   );
   return { primary: tiers[0]!, fallback: tiers[tiers.length - 1]!, tiers };
 }
 
 /**
- * Builds the cheap and strong role models from a roles config. Returns an error string instead of throwing
- * (a missing key must not stop the app: the caller falls back to the ends of the tier ladder).
+ * The cheap and strong models for step mode: the ends of the user's own tier ladder (cheapest = cheap,
+ * last = strong). Step mode never swaps in other models behind the user's back.
+ * Exception: ATTIC_MOCK_ROLES=1 on an all-mock ladder gives the keyless demo pair (two mocks with illustrative
+ * prices). On a ladder with any real model it is ignored, so real keys never meet fake prices.
  */
-export function rolesProviders(
-  cfg: RolesConfig,
-  env: Record<string, string | undefined> = process.env,
-): { models: Record<Role, Provider> } | { error: string } {
-  try {
-    // Keyless demo pair: two distinct priced mocks. Never reaches a real model, whatever roles.json says.
-    if (env.ATTIC_MOCK_ROLES === "1") {
-      return {
-        models: {
-          cheap: new MockProvider("mock:cheap", { firstTokenDelayMs: 40, tokenDelayMs: 8, jitterMs: 6, pricing: MOCK_PRICES.cheap, stepStyle: "cheap" }),
-          strong: new MockProvider("mock:strong", { firstTokenDelayMs: 90, tokenDelayMs: 14, jitterMs: 8, pricing: MOCK_PRICES.strong, stepStyle: "strong" }),
-        },
-      };
-    }
-    const table = priceTable(env);
-    const models = {} as Record<Role, Provider>;
-    for (const role of ["cheap", "strong"] as const) {
-      const { kind, model } = splitSpec(cfg.roles[role]);
-      if (PAID_CAPABLE.has(kind) && env.ATTIC_ALLOW_REAL !== "1") throw new Error("hosted providers need ATTIC_ALLOW_REAL=1");
-      models[role] =
-        kind === "mock"
-          ? new MockProvider(model, { firstTokenDelayMs: 40, tokenDelayMs: 15, jitterMs: 10 })
-          : withPricing(buildProvider(kind, env, model), table);
-    }
-    return { models };
-  } catch (e) {
-    return { error: (e as Error).message };
+export function stepModels(tiers: Provider[], env: Env = process.env): Record<Role, Provider> {
+  if (tiers.length < 2) throw new Error("step mode needs at least 2 tiers (cheapest first)");
+  const mockLadder = tiers.every((t) => t instanceof MockProvider);
+  if (mockLadder && env.ATTIC_MOCK_ROLES === "1") {
+    return {
+      cheap: new MockProvider("mock:cheap", { firstTokenDelayMs: 40, tokenDelayMs: 8, jitterMs: 6, pricing: MOCK_PRICES.cheap, stepStyle: "cheap" }),
+      strong: new MockProvider("mock:strong", { firstTokenDelayMs: 90, tokenDelayMs: 14, jitterMs: 8, pricing: MOCK_PRICES.strong, stepStyle: "strong" }),
+    };
   }
+  return { cheap: tiers[0]!, strong: tiers[tiers.length - 1]! };
+}
+
+export interface StartupConfig {
+  tiers: Provider[];
+  steps: { models: Record<Role, Provider>; escalation: Role[]; switch: SwitchConfig; gate: GateConfig; context: ContextConfig };
+  /** Non-fatal problems to print at startup. */
+  warnings: string[];
+}
+
+/**
+ * Everything the proxy needs at startup, from env plus the (optional) parsed roles file. Throws one clear error on
+ * a bad setting. The roles file tunes switching, the gate and context only; models always come from the tiers.
+ */
+export function startupConfig(env: Env, rolesRaw?: unknown): StartupConfig {
+  const warnings: string[] = [];
+  const warn = (m: string) => warnings.push(m);
+  const roles: RolesConfig = rolesRaw === undefined ? defaultRoles() : parseRoles(rolesRaw, warn);
+  const { tiers } = providersFromEnv(env, warn);
+  if (env.ATTIC_MOCK_ROLES === "1" && !tiers.every((t) => t instanceof MockProvider)) {
+    warn("ATTIC_MOCK_ROLES=1 is ignored: the tier ladder has real models, and real keys never get mock prices");
+  }
+  return {
+    tiers,
+    steps: { models: stepModels(tiers, env), escalation: roles.escalation, switch: roles.switch, gate: roles.gate, context: roles.context },
+    warnings,
+  };
 }
 
 function validate(body: unknown): ChatRequest | string {
@@ -167,14 +179,9 @@ function validate(body: unknown): ChatRequest | string {
   return b as ChatRequest;
 }
 
-/** Cheap model per provider, used only for the 1-token connection check. */
-const TEST_MODELS: Record<string, string> = {
-  groq: "openai/gpt-oss-20b",
-  cerebras: "llama3.1-8b",
-  gemini: "gemini-2.5-flash-lite",
-  anthropic: "claude-haiku-5-5",
-};
-const TEST_KEY_ENV: Record<string, string> = { groq: "GROQ_API_KEY", cerebras: "CEREBRAS_API_KEY", gemini: "GEMINI_API_KEY", anthropic: "ANTHROPIC_API_KEY" };
+/** Cheap model per keyed provider, used only for the 1-token connection check (Ollama needs no key). */
+const TEST_MODELS: Record<string, string> = { groq: "openai/gpt-oss-20b" };
+const TEST_KEY_ENV: Record<string, string> = { groq: "GROQ_API_KEY" };
 const TEST_PROVIDERS = new Set(["mock", ...Object.keys(TEST_KEY_ENV)]);
 
 export type ProbeInput = { provider: string; key: string; model?: string };
@@ -265,7 +272,10 @@ export function createApp(config: AppOptions) {
     const provider = typeof b?.provider === "string" ? b.provider : "";
     const key = typeof b?.key === "string" ? b.key.trim() : "";
     const model = typeof b?.model === "string" && b.model ? b.model : undefined;
-    if (!TEST_PROVIDERS.has(provider)) return c.json({ error: { message: "unknown provider", type: "invalid_request_error" } }, 400);
+    if (provider === "ollama") return c.json({ error: { message: "Ollama is local and needs no key; use Connect Ollama instead", type: "invalid_request_error" } }, 400);
+    if (!TEST_PROVIDERS.has(provider)) {
+      return c.json({ error: { message: provider ? unsupported(provider) : "provider is required", type: "invalid_request_error" } }, 400);
+    }
     if (provider === "mock") return c.json({ ok: true, ms: 0 });
     if (!key) return c.json({ ok: false, ms: 0, error: "Paste a key first." });
     const t0 = performance.now();
@@ -488,19 +498,30 @@ export function createApp(config: AppOptions) {
 }
 
 if (import.meta.main) {
-  // Roles (which model plays cheap and strong): roles.json, or the file named by ATTIC_ROLES_FILE.
-  const rolesCfg = process.env.ATTIC_ROLES_FILE ? parseRoles(await Bun.file(process.env.ATTIC_ROLES_FILE).json()) : defaultRoles();
-  const { tiers } = providersFromEnv();
-  // A mock ladder means "don't call real models" (demos, tests): the roles file must not quietly bring real ones in.
-  const mockLadder = (tiers as Provider[]).every((t) => t instanceof MockProvider);
-  // ATTIC_MOCK_ROLES=1 only counts on a mock ladder; with any real tier it is ignored so real keys never meet fake prices.
-  const mockRoles = mockLadder && process.env.ATTIC_MOCK_ROLES === "1";
-  const rp = mockLadder && !mockRoles ? { error: "mock ladder: roles not used" } : rolesProviders(rolesCfg, mockRoles ? process.env : { ...process.env, ATTIC_MOCK_ROLES: undefined });
-  if ("error" in rp && !(mockLadder && !mockRoles)) console.warn(`roles unavailable (${rp.error}); step mode uses the ends of the tier ladder instead`);
+  // Models come from the tier ladder (ATTIC_TIERS). The roles file (roles.json, or ATTIC_ROLES_FILE) only tunes
+  // switching, the gate and context. Any bad setting stops startup with one plain message, not a stack trace.
+  let boot: StartupConfig;
+  try {
+    let rolesRaw: unknown;
+    if (process.env.ATTIC_ROLES_FILE) {
+      const path = process.env.ATTIC_ROLES_FILE;
+      rolesRaw = await Bun.file(path)
+        .json()
+        .catch((e: Error) => {
+          throw new Error(`roles file ${path}: ${e.message}`);
+        });
+    }
+    boot = startupConfig(process.env, rolesRaw);
+  } catch (e) {
+    console.error(`Attic can't start: ${(e as Error).message}`);
+    process.exit(1);
+  }
+  for (const w of boot.warnings) console.warn(`warning: ${w}`);
+  const { tiers } = boot;
   const isDemo = process.env.ATTIC_DEMO === "1";
   const app = createApp({
     tiers,
-    ...(!("error" in rp) && { steps: { models: rp.models, escalation: rolesCfg.escalation, switch: rolesCfg.switch, gate: rolesCfg.gate, context: rolesCfg.context } }),
+    steps: boot.steps,
     // A public demo never writes visitors' prompts to disk.
     telemetry: new Telemetry(isDemo ? ":memory:" : (process.env.ATTIC_DB ?? "attic.db")),
     ...(isDemo && { demo: demoOptionsFromEnv() }),

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { createApp, rolesProviders } from "./src/index.ts";
-import { DEFAULT_SWITCH, parseRoles } from "./src/roles.ts";
+import { createApp, providersFromEnv, startupConfig, stepModels } from "./src/index.ts";
+import { DEFAULT_SWITCH } from "./src/roles.ts";
+import { MockProvider } from "./src/providers/mock.ts";
 import { buildStepRequest, routeSteps, type StepConfig } from "./src/stepRouter.ts";
 import { planRules } from "./src/planner.ts";
 import { Telemetry } from "./src/telemetry.ts";
@@ -142,21 +143,22 @@ describe("step router", () => {
     expect(r.decisions[0]).toMatchObject({ action: "start", role: "cheap", kind: "general" });
   });
 
-  test("a short cheap step right after a strong one stays on the strong model, and says why", async () => {
-    const strong = scripted("big", ["PLAN", "LIST"], { inPerM: 0.2, outPerM: 0.8 }); // only 1.6x
+  test("a cheap step stays on the strong model when staying costs less (cached context), and says why", async () => {
+    // Same output price, and the strong model re-reads its context at a cached rate: moving can't save money.
+    const strong = scripted("big", ["PLAN", "LIST"], { inPerM: 0.12, outPerM: 0.5, cachedInPerM: 0.01 });
     const cheap = scripted("small", ["never used"], cheapPrice);
     const r = await run(REQ("Plan the API, then list the pros and cons"), cfgOf(cheap, strong));
     expect(r.decisions.map((d) => [d.model, d.action])).toEqual([["big", "start"], ["big", "stay"]]);
-    expect(r.decisions[1]!.reason).toContain("short step");
+    expect(r.decisions[1]!.reason).toContain("no saving");
     expect(cheap.calls).toHaveLength(0);
   });
 
-  test("the same short step does switch when the cheap model is 3x+ cheaper per output token", async () => {
+  test("the same short step does switch when moving to the cheap model is cheaper, context re-read included", async () => {
     const strong = scripted("big", ["PLAN"], strongPrice); // 4x
     const cheap = scripted("small", ["LIST"], cheapPrice);
     const r = await run(REQ("Plan the API, then list the pros and cons"), cfgOf(cheap, strong));
     expect(r.decisions[1]).toMatchObject({ model: "small", action: "switch" });
-    expect(r.decisions[1]!.reason).toContain("cheaper per output token");
+    expect(r.decisions[1]!.reason).toContain("cheaper:");
   });
 
   test("decision rows carry provider-reported tokens and the cost computed from them", async () => {
@@ -314,19 +316,44 @@ describe("step mode over HTTP", () => {
   });
 });
 
-describe("roles to providers", () => {
-  test("mock roles build; hosted roles need ATTIC_ALLOW_REAL and a key, and the failure is a message, not a crash", () => {
-    const mock = rolesProviders(parseRoles({ roles: { cheap: "mock:a", strong: "mock:b" } }), {});
-    expect("models" in mock && mock.models.cheap.name).toBe("a");
-    const groq = parseRoles({ roles: { cheap: "groq:openai/gpt-oss-20b", strong: "groq:openai/gpt-oss-120b" } });
-    expect(rolesProviders(groq, {})).toEqual({ error: "hosted providers need ATTIC_ALLOW_REAL=1" });
-    expect(rolesProviders(groq, { ATTIC_ALLOW_REAL: "1" })).toEqual({ error: "groq needs GROQ_API_KEY" });
-    const ok = rolesProviders(groq, { ATTIC_ALLOW_REAL: "1", GROQ_API_KEY: "k" });
-    expect("models" in ok && ok.models.strong.pricing).toEqual({ inPerM: 0.15, outPerM: 0.6 }); // price from the verified book
+describe("step models come from the user's tiers", () => {
+  const GROQ = { ATTIC_TIERS: "groq:openai/gpt-oss-20b,groq:openai/gpt-oss-120b", ATTIC_ALLOW_REAL: "1", GROQ_API_KEY: "k" };
+
+  test("cheap = cheapest tier, strong = last tier", () => {
+    const { tiers } = providersFromEnv({ ATTIC_TIERS: "ollama:qwen3:8b,ollama:mid,groq:openai/gpt-oss-120b", ATTIC_ALLOW_REAL: "1", GROQ_API_KEY: "k" });
+    const m = stepModels(tiers, {});
+    expect([m.cheap.name, m.cheap.model]).toEqual(["ollama", "qwen3:8b"]);
+    expect([m.strong.name, m.strong.model]).toEqual(["groq", "openai/gpt-oss-120b"]);
+    expect(() => stepModels([tiers[0]!], {})).toThrow(/at least 2/);
   });
-  test("cerebras builds from its own key", () => {
-    const r = rolesProviders(parseRoles({ roles: { cheap: "cerebras:m1", strong: "cerebras:m2" } }), { ATTIC_ALLOW_REAL: "1", CEREBRAS_API_KEY: "k" });
-    expect("models" in r && r.models.cheap.name).toBe("cerebras");
-    expect(rolesProviders(parseRoles({ roles: { cheap: "cerebras:m1", strong: "cerebras:m2" } }), { ATTIC_ALLOW_REAL: "1" })).toEqual({ error: "cerebras needs CEREBRAS_API_KEY" });
+
+  test("a roles file can't override the selected models: its legacy roles block is ignored with a warning", () => {
+    const boot = startupConfig(GROQ, { roles: { cheap: "mock:a", strong: "gemini:x" }, gate: { minSavingsPct: 20 } });
+    expect(boot.steps.models.cheap.model).toBe("openai/gpt-oss-20b");
+    expect(boot.steps.models.strong.model).toBe("openai/gpt-oss-120b");
+    expect(boot.steps.models.strong.pricing).toEqual({ inPerM: 0.15, outPerM: 0.6 }); // the verified price book
+    expect(boot.steps.gate.minSavingsPct).toBe(20); // the rest of the file still applies
+    expect(boot.warnings.some((w) => w.includes('"roles" is ignored'))).toBe(true);
+  });
+
+  test("no roles file: defaults, no warnings", () => {
+    const boot = startupConfig(GROQ);
+    expect(boot.warnings).toEqual([]);
+    expect(boot.steps.switch).toEqual(DEFAULT_SWITCH);
+  });
+
+  test("ATTIC_MOCK_ROLES gives the demo pair on a mock ladder only; with real models it is ignored and says so", () => {
+    expect(startupConfig({ ATTIC_MOCK_ROLES: "1" }).steps.models.cheap.name).toBe("mock:cheap");
+    const real = startupConfig({ ...GROQ, ATTIC_MOCK_ROLES: "1" });
+    expect(real.steps.models.cheap.name).toBe("groq");
+    expect(real.warnings.some((w) => w.includes("ATTIC_MOCK_ROLES=1 is ignored"))).toBe(true);
+    expect(stepModels([new MockProvider("a"), new MockProvider("b")], {}).cheap.name).toBe("a");
+  });
+
+  test("bad settings fail with one clear message, before anything starts", () => {
+    expect(() => startupConfig({ ATTIC_TIERS: "groq:a,groq:b", GROQ_API_KEY: "k" })).toThrow(/ATTIC_ALLOW_REAL=1/);
+    expect(() => startupConfig({ ATTIC_TIERS: "groq:a,groq:b", ATTIC_ALLOW_REAL: "1" })).toThrow("groq needs GROQ_API_KEY");
+    expect(() => startupConfig({ ATTIC_TIERS: "openai:gpt-4o,groq:b", ATTIC_ALLOW_REAL: "1", GROQ_API_KEY: "k" })).toThrow(/"openai" isn't supported/);
+    expect(() => startupConfig(GROQ, { switch: { minOutputPriceRatio: 0.5 } })).toThrow(/switch/);
   });
 });

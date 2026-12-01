@@ -1,17 +1,13 @@
 {
-  "_comment": "Which model plays which role. Edit the two strings to swap models; nothing else needs to change. Format is provider:model. Providers: groq, gemini, cerebras, anthropic.",
-  "roles": {
-    "cheap": "groq:openai/gpt-oss-20b",
-    "strong": "groq:openai/gpt-oss-120b"
-  },
+  "_comment": "Step-mode tuning. Models are NOT chosen here: step mode uses the tiers you selected (cheapest = cheap role, last = strong role). gate.minPriceRatio and switch.minOutputPriceRatio share one default (2x).",
   "escalation": ["strong"],
   "switch": {
     "minOutputTokens": 1500,
-    "minOutputPriceRatio": 3
+    "minOutputPriceRatio": 2
   },
   "gate": {
     "enabled": true,
-    "minPriceRatio": 3,
+    "minPriceRatio": 2,
     "minSavingsPct": 15
   },
   "context": {

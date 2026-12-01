@@ -744,9 +744,9 @@ function onboardCard() {
     card.append(el("p", "", "No key needed to look around: mock mode runs the whole pipeline with scripted answers and illustrative prices. Real keys come from the environment in this mode."), mockBtn);
     return card;
   }
-  card.append(el("p", "", "Paste your own API key (stored in your system keychain, never shown again), or try mock mode with no key."));
+  card.append(el("p", "", "Paste your Groq API key (stored in your system keychain, never shown again), use local Ollama, or try mock mode with no key."));
   const sel = el("select"); sel.setAttribute("aria-label", "Provider");
-  for (const [v, n] of [["groq", "Groq"], ["gemini", "Gemini"], ["anthropic", "Anthropic"]]) { const o = el("option", "", n); o.value = v; sel.append(o); }
+  for (const [v, n] of [["groq", "Groq"]]) { const o = el("option", "", n); o.value = v; sel.append(o); }
   const key = el("input"); key.type = "password"; key.autocomplete = "off"; key.spellcheck = false; key.placeholder = "API key"; key.setAttribute("aria-label", "API key");
   const test = el("button", "ghost", "Test connection"); test.type = "button";
   const use = el("button", "ghost", "Save and continue"); use.type = "button"; use.hidden = true;
@@ -767,7 +767,9 @@ function onboardCard() {
       const r = await window.attic.saveSettings({ tiers: cur.tiers, keys: { [sel.value]: key.value } });
       if (!r.ok) { say(r.error, "bad"); use.disabled = false; return; }
       key.value = "";
-      say("Saved. Default cheap and strong models were set; change them under Settings.", "ok");
+      say(r.defaulted && r.tiers && r.tiers.length >= 2
+        ? "Saved. Using " + r.tiers[0].model + " (cheap) and " + r.tiers[r.tiers.length - 1].model + " (strong); change them under Settings."
+        : "Saved. Your key is stored; your existing tiers are unchanged.", "ok");
       setTimeout(finishOnboarding, 1800);
     } catch { say("Couldn't save the key.", "bad"); use.disabled = false; }
   };

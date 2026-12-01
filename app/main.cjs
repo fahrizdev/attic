@@ -5,10 +5,8 @@ const path = require("node:path");
 const fs = require("node:fs");
 const net = require("node:net");
 const { defaultTiers } = require("./tiers.cjs");
+const { PROVIDERS, KEY_ENV, sanitizeConfig, validateTiers, missingKeys, buildEnv, checkModels, commitSettings, ollamaHostFromEnv } = require("./config.cjs");
 const { spawn } = require("node:child_process");
-
-const PROVIDERS = ["groq", "ollama", "openai", "gemini", "anthropic"];
-const KEY_ENV = { groq: "GROQ_API_KEY", openai: "OPENAI_API_KEY", gemini: "GEMINI_API_KEY", anthropic: "ANTHROPIC_API_KEY" };
 const ROOT = path.join(__dirname, "..");
 const SMOKE = process.env.ATTIC_SMOKE === "1";
 
@@ -20,15 +18,33 @@ let port = 0;
 let win = null;
 let lastLog = [];
 let stopping = false;
+// Safe mode: the saved settings didn't start, so the proxy runs keyless mock tiers until the user fixes them.
+let safeMode = false;
+let safeReason = null;
+let startupProblems = []; // why buildEnv fell back to mock, if it did
+const configNotes = new Set(); // what readConfig had to drop or repair
 
 // ---------- config (keys encrypted at rest) ----------
 function readConfig() {
+  let raw;
   try {
-    const c = JSON.parse(fs.readFileSync(configPath(), "utf8"));
-    return { tiers: Array.isArray(c.tiers) ? c.tiers : [], keys: c.keys && typeof c.keys === "object" ? c.keys : {}, onboarded: c.onboarded === true };
+    raw = fs.readFileSync(configPath(), "utf8");
   } catch {
+    return { tiers: [], keys: {}, onboarded: false }; // first run
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    // Never silently wipe settings: keep the unreadable file next to the new one.
+    const backup = `${configPath()}.corrupt-${Date.now()}`;
+    try { fs.renameSync(configPath(), backup); } catch {}
+    configNotes.add(`Your settings file couldn't be read, so Attic started fresh. The old file was kept at ${backup}.`);
     return { tiers: [], keys: {}, onboarded: false };
   }
+  const { cfg, notes } = sanitizeConfig(parsed);
+  for (const n of notes) configNotes.add(n);
+  return cfg;
 }
 function writeConfig(c) {
   fs.mkdirSync(path.dirname(configPath()), { recursive: true });
@@ -62,19 +78,10 @@ function proxyCommand() {
   return { cmd: process.env.BUN_PATH || "bun", args: [path.join(ROOT, "src", "index.ts")], cwd: ROOT };
 }
 
-function buildEnv() {
-  const cfg = readConfig();
-  const env = { ...process.env, PORT: String(port), ATTIC_HOST: "127.0.0.1", ATTIC_DB: path.join(app.getPath("userData"), "attic.db") };
-  const tiers = cfg.tiers.filter((t) => PROVIDERS.includes(t.provider) && typeof t.model === "string" && t.model);
-  if (tiers.length >= 2) {
-    env.ATTIC_TIERS = tiers.map((t) => `${t.provider}:${t.model}`).join(",");
-    if (tiers.some((t) => t.provider !== "ollama")) env.ATTIC_ALLOW_REAL = "1";
-    for (const [prov, b64] of Object.entries(cfg.keys)) {
-      const k = KEY_ENV[prov] && decryptKey(b64);
-      if (k) env[KEY_ENV[prov]] = k;
-    }
-  }
-  return env;
+function proxyEnv() {
+  const r = buildEnv(readConfig(), { baseEnv: process.env, decrypt: decryptKey, port, dbPath: path.join(app.getPath("userData"), "attic.db"), safe: safeMode });
+  startupProblems = r.problems;
+  return r.env;
 }
 
 async function waitHealthy(ms = 15000) {
@@ -95,19 +102,34 @@ async function startProxy() {
   const { cmd, args, cwd } = proxyCommand();
   fs.mkdirSync(cwd, { recursive: true });
   lastLog = [];
-  child = spawn(cmd, args, { cwd, env: buildEnv(), stdio: ["ignore", "pipe", "pipe"] });
+  child = spawn(cmd, args, { cwd, env: proxyEnv(), stdio: ["ignore", "pipe", "pipe"] });
+  child.starting = true; // a failed start is reported by waitHealthy, not by the crash dialog
   const keep = (b) => lastLog.push(...b.toString().split("\n").filter(Boolean).map((l) => l.replace(/(gsk_|sk-)[A-Za-z0-9_-]+/g, "$1***")));
   child.stdout.on("data", keep);
   child.stderr.on("data", keep);
   child.on("error", (e) => lastLog.push("spawn error: " + e.message));
   const me = child;
   child.on("exit", (code) => {
-    if (stopping || me !== child || SMOKE || app.isQuitting) return;
+    if (stopping || me !== child || me.starting || SMOKE || app.isQuitting) return;
     const choice = dialog.showMessageBoxSync({ type: "error", message: "Attic's proxy stopped unexpectedly.", detail: lastLog.slice(-4).join("\n"), buttons: ["Restart", "Quit"], defaultId: 0 });
     if (choice === 0) startProxy().then(() => win && win.reload()).catch((e) => { dialog.showErrorBox("Attic couldn't restart", String(e.message || e)); app.exit(1); });
     else app.exit(1);
   });
-  await waitHealthy();
+  try {
+    await waitHealthy();
+  } catch (err) {
+    if (me.exitCode === null) me.kill("SIGKILL"); // don't leave a half-started proxy behind
+    throw err;
+  }
+  me.starting = false;
+}
+
+/** After a failed start or rollback: make sure something healthy is running (keyless mock mode). */
+async function ensureRunning(reason) {
+  if (child && child.exitCode === null && !child.starting) return;
+  safeMode = true;
+  safeReason = reason;
+  await startProxy();
 }
 
 function stopProxy() {
@@ -145,6 +167,9 @@ ipcMain.handle("attic:get-settings", (e) => {
     keysSaved: Object.fromEntries(Object.keys(KEY_ENV).map((p) => [p, !!cfg.keys[p]])), // booleans only, never the keys
     encryptionAvailable: safeStorage.isEncryptionAvailable(),
     providers: PROVIDERS,
+    safeMode,
+    // Plain sentences about settings that were dropped, repaired or couldn't start. Never contains keys.
+    notices: [...configNotes, ...startupProblems, ...(safeMode && safeReason ? [`Running in demo mode: your saved settings didn't start (${safeReason}). Fix them in Settings.`] : [])],
   };
 });
 
@@ -153,7 +178,7 @@ ipcMain.handle("attic:test-key", async (e, input) => {
   if (!ownPage(e)) throw new Error("forbidden");
   const provider = typeof input?.provider === "string" ? input.provider : "";
   const key = typeof input?.key === "string" ? input.key.trim().slice(0, 500) : "";
-  if (provider !== "mock" && !KEY_ENV[provider]) return { ok: false, ms: 0, error: "Unknown provider." };
+  if (provider !== "mock" && !KEY_ENV[provider]) return { ok: false, ms: 0, error: provider === "ollama" ? "Ollama needs no key: use Connect Ollama." : "That provider isn't supported. Use Groq or Ollama." };
   try {
     const r = await fetch(`http://127.0.0.1:${port}/api/test-connection`, {
       method: "POST",
@@ -175,62 +200,76 @@ ipcMain.handle("attic:set-onboarded", (e, done) => {
   return { ok: true };
 });
 
+/** Writes settings, restarts the proxy, and rolls back if it doesn't come up. Keeps the app running either way. */
+async function applySettings(prev, next) {
+  safeMode = false;
+  safeReason = null;
+  const r = await commitSettings({ prev, next, write: writeConfig, restart: restartProxy });
+  if (!r.ok) {
+    try {
+      await ensureRunning(r.error.split("\n")[0]);
+    } catch (err) {
+      return { ok: false, error: `${r.error}\nAttic couldn't restart its proxy: ${String(err.message || err)}` };
+    }
+  }
+  return r;
+}
+
+// Save order: validate -> check the models really exist -> write -> restart -> (roll back on failure).
+// Invalid settings are never written, so they can't break the next launch.
 ipcMain.handle("attic:save-settings", async (e, input) => {
   if (!ownPage(e)) throw new Error("forbidden");
-  const tiers = Array.isArray(input?.tiers) ? input.tiers : [];
-  for (const t of tiers) {
-    if (!PROVIDERS.includes(t?.provider) || typeof t.model !== "string" || !t.model.trim() || t.model.length > 200) {
-      return { ok: false, error: "Each tier needs a provider and a model name." };
-    }
-  }
-  if (tiers.length === 1) return { ok: false, error: "Add at least 2 tiers (cheapest first), or remove all to use demo mode." };
-  const cfg = readConfig();
-  cfg.tiers = tiers.map((t) => ({ provider: t.provider, model: t.model.trim() }));
+  const v = validateTiers(input?.tiers);
+  if (v.error) return { ok: false, error: v.error };
+  const prev = readConfig();
+  const next = { ...prev, tiers: v.tiers, keys: { ...prev.keys } };
+  const plain = {}; // keys typed in this call, in memory only
   for (const [prov, val] of Object.entries(input?.keys ?? {})) {
-    if (!KEY_ENV[prov]) continue;
-    if (val === null) delete cfg.keys[prov];
+    if (!KEY_ENV[prov]) return { ok: false, error: `Provider "${prov}" isn't supported. Use Groq or Ollama.` };
+    if (val === null) delete next.keys[prov];
     else if (typeof val === "string" && val.trim()) {
       if (!safeStorage.isEncryptionAvailable()) return { ok: false, error: "Secure key storage isn't available on this system, so keys can't be saved." };
-      cfg.keys[prov] = safeStorage.encryptString(val.trim()).toString("base64");
+      plain[prov] = val.trim().slice(0, 500);
+      next.keys[prov] = safeStorage.encryptString(plain[prov]).toString("base64");
     }
   }
-  // First-run convenience: a newly saved Groq/Anthropic key with no tiers configured gets sensible cheap/strong defaults.
-  if (cfg.tiers.length === 0) {
-    for (const prov of ["groq", "anthropic"]) {
-      if (typeof input?.keys?.[prov] === "string" && input.keys[prov].trim()) {
-        const d = defaultTiers(prov, cfg.tiers);
-        if (d) { cfg.tiers = d; break; }
-      }
-    }
+  // First-run convenience: a new Groq key with no tiers gets Groq's cheap/strong pair (checked below like any other).
+  let defaulted = false;
+  if (next.tiers.length === 0 && plain.groq) {
+    const d = defaultTiers("groq", next.tiers);
+    if (d) { next.tiers = d; defaulted = true; }
   }
-  const needsKey = cfg.tiers.filter((t) => KEY_ENV[t.provider] && !cfg.keys[t.provider]).map((t) => t.provider);
-  if (needsKey.length) return { ok: false, error: `Missing API key for: ${[...new Set(needsKey)].join(", ")}` };
-  writeConfig(cfg);
-  try {
-    await restartProxy();
-  } catch (err) {
-    return { ok: false, error: String(err.message || err) };
+  const missing = missingKeys(next.tiers, next.keys);
+  if (missing.length) return { ok: false, error: `Missing API key for: ${missing.join(", ")}` };
+  if (next.tiers.length) {
+    let ollamaHost;
+    try { ollamaHost = ollamaHostFromEnv(process.env); } catch (err) { return { ok: false, error: err.message }; }
+    const groqKey = plain.groq ?? (next.keys.groq ? decryptKey(next.keys.groq) : null);
+    const chk = await checkModels(next.tiers, { fetch, ollamaHost, groqKey });
+    if (!chk.ok) return chk;
   }
-  return { ok: true };
+  const r = await applySettings(prev, next);
+  return r.ok ? { ok: true, tiers: next.tiers, defaulted } : r;
 });
 
 // Connect local Ollama: smallest installed model becomes cheap, largest strong. Only fills in tiers that are empty.
 ipcMain.handle("attic:connect-ollama", async (e) => {
   if (!ownPage(e)) throw new Error("forbidden");
+  let host;
+  try { host = ollamaHostFromEnv(process.env); } catch (err) { return { ok: false, error: err.message }; }
   let models;
   try {
-    const r = await fetch((process.env.OLLAMA_HOST || "http://localhost:11434").replace(/\/+$/, "") + "/api/tags", { signal: AbortSignal.timeout(4000) });
+    const r = await fetch(host + "/api/tags", { signal: AbortSignal.timeout(4000) });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
     models = (await r.json()).models;
   } catch {
-    return { ok: false, error: "Couldn't reach Ollama on localhost:11434. Is it running?" };
+    return { ok: false, error: `Couldn't reach Ollama at ${host}. Is it running?` };
   }
-  const cfg = readConfig();
-  const d = defaultTiers("ollama", cfg.tiers, models);
-  if (!d) return { ok: false, error: cfg.tiers.length ? "Tiers are already configured." : "Need at least 2 Ollama models installed (ollama pull <model>)." };
-  cfg.tiers = d;
-  writeConfig(cfg);
-  try { await restartProxy(); } catch (err) { return { ok: false, error: String(err.message || err) }; }
-  return { ok: true, tiers: d };
+  const prev = readConfig();
+  const d = defaultTiers("ollama", prev.tiers, models);
+  if (!d) return { ok: false, error: prev.tiers.length ? "Tiers are already configured." : "Need at least 2 Ollama models installed (ollama pull <model>)." };
+  const r = await applySettings(prev, { ...prev, tiers: d });
+  return r.ok ? { ok: true, tiers: d } : r;
 });
 
 // ---------- window ----------
@@ -282,6 +321,17 @@ async function smoke() {
   out.health = await (await fetch(`http://127.0.0.1:${port}/health`)).json();
   const before = await js("window.attic.getSettings()");
   out.settingsKeys = Object.keys(before).sort();
+  // A fake local Ollama with two models installed, so saving is checked against a real /api/tags without a real Ollama.
+  const fake = require("node:http").createServer((req, res) => {
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify(req.url === "/api/tags" ? { models: [{ name: "a:1", size: 1 }, { name: "b:2", size: 2 }] } : {}));
+  });
+  await new Promise((r) => fake.listen(0, "127.0.0.1", r));
+  process.env.OLLAMA_HOST = `127.0.0.1:${fake.address().port}`;
+  const diskBefore = fs.existsSync(configPath()) ? fs.readFileSync(configPath(), "utf8") : null;
+  out.missingModelSave = await js(`window.attic.saveSettings({tiers:[{provider:'ollama',model:'a:1'},{provider:'ollama',model:'not-installed:9'}], keys:{}})`);
+  out.unsupportedSave = await js(`window.attic.saveSettings({tiers:[{provider:'openai',model:'gpt-4o'},{provider:'groq',model:'x'}], keys:{}})`);
+  out.failedSavesLeftDiskAlone = (fs.existsSync(configPath()) ? fs.readFileSync(configPath(), "utf8") : null) === diskBefore;
   const saved = await js(`window.attic.saveSettings({tiers:[{provider:'ollama',model:'a:1'},{provider:'ollama',model:'b:2'}], keys:{groq:'gsk_SMOKE_SECRET_123'}})`);
   out.saveOk = saved;
   out.testMock = await js(`window.attic.testKey({provider:'mock'})`);
@@ -295,6 +345,7 @@ async function smoke() {
   out.keysSaved = after.keysSaved;
   out.healthAfter = (await (await fetch(`http://127.0.0.1:${port}/health`)).json()).tiers.map((t) => t.model);
   out.badSave = await js(`window.attic.saveSettings({tiers:[{provider:'groq',model:'x'},{provider:'groq',model:'y'}], keys:{groq:null}})`);
+  fake.close();
   out.foreignOriginBlocked = (await fetch(`http://127.0.0.1:${port}/health`, { headers: { origin: "https://evil.example" } })).status;
   console.log("SMOKE_RESULT " + JSON.stringify(out));
   await stopProxy();
@@ -333,8 +384,16 @@ app.whenReady().then(async () => {
   try {
     await startProxy();
   } catch (err) {
-    dialog.showErrorBox("Attic couldn't start", String(err.message || err));
-    return app.exit(1);
+    // The saved settings don't start (a key was revoked, a model was removed...). Don't exit and don't delete
+    // anything: start keyless so the user can open Settings and fix it.
+    const why = String(err.message || err);
+    try {
+      await ensureRunning(why.split("\n")[0]);
+    } catch (err2) {
+      dialog.showErrorBox("Attic couldn't start", `${why}\n\n${String(err2.message || err2)}`);
+      return app.exit(1);
+    }
+    if (!SMOKE) dialog.showMessageBoxSync({ type: "warning", message: "Attic started in demo mode", detail: `Your saved settings didn't start:\n${why}\n\nNothing was deleted. Open Settings to fix them.`, buttons: ["OK"] });
   }
   createWindow();
   if (process.env.ATTIC_SHOT) shoot().catch((e) => { console.error("SHOT_FAIL", e); app.exit(1); });

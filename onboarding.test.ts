@@ -35,7 +35,7 @@ describe("POST /api/test-connection", () => {
 
   test("a failing probe returns a readable error with the key scrubbed", async () => {
     const { post, logs } = mk(async () => { throw new Error(`bad request for ${SECRET} at upstream`); });
-    const text = await (await post({ provider: "gemini", key: SECRET })).text();
+    const text = await (await post({ provider: "groq", key: SECRET })).text();
     const j = JSON.parse(text);
     expect(j.ok).toBe(false);
     expect(text).not.toContain(SECRET);
@@ -45,7 +45,7 @@ describe("POST /api/test-connection", () => {
 
   test("401 maps to a plain sentence", async () => {
     const { post } = mk(async () => { throw new ProviderError("http", "nope", 401); });
-    const j = (await (await post({ provider: "anthropic", key: SECRET })).json()) as { ok: boolean; error: string };
+    const j = (await (await post({ provider: "groq", key: SECRET })).json()) as { ok: boolean; error: string };
     expect(j.ok).toBe(false);
     expect(j.error).toMatch(/rejected this key/);
   });
@@ -57,6 +57,20 @@ describe("POST /api/test-connection", () => {
     const app = createApp({ tiers: [new MockProvider("mock"), new MockProvider("mock")], log: () => {} } as never);
     const bad = await app.request("http://127.0.0.1/api/test-connection", { method: "POST", body: "not json" });
     expect(bad.status).toBe(400);
+  });
+
+  test("unsupported providers can't be tested or 'succeed': a clear 400, the probe is never called", async () => {
+    let called = 0;
+    const { post } = mk(async () => { called++; });
+    for (const provider of ["openai", "gemini", "anthropic"]) {
+      const r = await post({ provider, key: "x" });
+      expect(r.status).toBe(400);
+      expect(((await r.json()) as { error: { message: string } }).error.message).toContain("isn't supported");
+    }
+    const o = await post({ provider: "ollama", key: "x" });
+    expect(o.status).toBe(400);
+    expect(((await o.json()) as { error: { message: string } }).error.message).toContain("Connect Ollama");
+    expect(called).toBe(0);
   });
 
   test("loopback and Origin guards apply", async () => {

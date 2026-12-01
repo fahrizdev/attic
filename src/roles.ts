@@ -3,13 +3,17 @@ import defaults from "../roles.json" with { type: "json" };
 export type Role = "cheap" | "strong";
 export const ROLES: readonly Role[] = ["cheap", "strong"];
 
-/** Providers a role may use. OpenAI and xAI are deliberately not supported yet. */
-export const ROLE_PROVIDERS = ["groq", "gemini", "cerebras", "anthropic", "mock"] as const;
+/**
+ * The one price-gap threshold. The strong model's output price must be at least this many times the cheap model's
+ * for routing to be considered (gate), and it is the switch rule's fallback when context size is unknown.
+ * Groq's gpt-oss-20b / gpt-oss-120b pair is exactly 2x, so it qualifies; the predicted saving then decides.
+ */
+export const MIN_PRICE_RATIO = 2;
 
 export interface SwitchConfig {
-  /** Moving to a cheaper model is worth it when the step's expected output is longer than this. */
+  /** With no listed prices, moving to the cheap model is worth it only when the step's expected output is longer than this. */
   minOutputTokens: number;
-  /** ...or when the target is at least this many times cheaper per output token. */
+  /** With prices but no reported context size, switch down when the target is at least this many times cheaper per output token. */
   minOutputPriceRatio: number;
 }
 
@@ -17,7 +21,7 @@ export interface SwitchConfig {
 export interface GateConfig {
   /** Off switch (tests, benchmarks that need to force routing). Default true. */
   enabled: boolean;
-  /** The strong model's output price must be at least this many times the cheap model's. Default 3. */
+  /** The strong model's output price must be at least this many times the cheap model's. Default MIN_PRICE_RATIO (2). */
   minPriceRatio: number;
   /** Predicted saving, after the cost of re-sending context, must be at least this percent. Default 15. */
   minSavingsPct: number;
@@ -33,9 +37,11 @@ export interface ContextConfig {
   summaryChars: number;
 }
 
+/**
+ * Step-mode tuning. It does NOT choose models: step mode always uses the user's selected tiers
+ * (cheapest tier = cheap role, last tier = strong role).
+ */
 export interface RolesConfig {
-  /** "provider:model" per role. */
-  roles: Record<Role, string>;
   /** Roles a step escalates to, in order, when its own model fails or its output is weak. */
   escalation: Role[];
   switch: SwitchConfig;
@@ -43,29 +49,19 @@ export interface RolesConfig {
   context: ContextConfig;
 }
 
-export const DEFAULT_GATE: GateConfig = { enabled: true, minPriceRatio: 3, minSavingsPct: 15 };
+export const DEFAULT_GATE: GateConfig = { enabled: true, minPriceRatio: MIN_PRICE_RATIO, minSavingsPct: 15 };
 export const DEFAULT_CONTEXT: ContextConfig = { mode: "diet", prevMaxChars: 12_000, summaryChars: 240 };
-export const DEFAULT_SWITCH: SwitchConfig = { minOutputTokens: 1500, minOutputPriceRatio: 3 };
+export const DEFAULT_SWITCH: SwitchConfig = { minOutputTokens: 1500, minOutputPriceRatio: MIN_PRICE_RATIO };
 
-export function splitSpec(spec: string): { kind: string; model: string } {
-  const i = spec.indexOf(":");
-  if (i <= 0 || i === spec.length - 1) throw new Error(`role model "${spec}" must look like provider:model`);
-  return { kind: spec.slice(0, i), model: spec.slice(i + 1) };
-}
-
-/** Validates a parsed roles file. Throws with a message a person can act on. */
-export function parseRoles(raw: unknown): RolesConfig {
-  const r = raw as any;
-  if (!r || typeof r !== "object" || !r.roles || typeof r.roles !== "object") throw new Error('roles file needs a "roles" object');
-  const roles = {} as Record<Role, string>;
-  for (const role of ROLES) {
-    const spec = r.roles[role];
-    if (typeof spec !== "string") throw new Error(`roles.${role} is missing`);
-    const { kind } = splitSpec(spec);
-    if (kind === "openai" || kind === "xai") throw new Error(`roles.${role}: ${kind} models aren't supported yet (use groq, gemini, cerebras or anthropic)`);
-    if (!(ROLE_PROVIDERS as readonly string[]).includes(kind)) throw new Error(`roles.${role}: unknown provider "${kind}" (use groq, gemini, cerebras or anthropic)`);
-    roles[role] = spec;
-  }
+/**
+ * Validates a parsed roles file. Throws with a message a person can act on.
+ * A legacy "roles" block (which used to pick models) is ignored with a warning: it must never override the
+ * models the user selected, and it must never stop the app from starting.
+ */
+export function parseRoles(raw: unknown, warn: (msg: string) => void = () => {}): RolesConfig {
+  const r = (raw ?? {}) as any;
+  if (typeof r !== "object" || Array.isArray(r)) throw new Error("roles file must be a JSON object");
+  if (r.roles !== undefined) warn('roles file: "roles" is ignored; step mode uses your selected tiers (cheapest = cheap, last = strong)');
   const escalation: Role[] = Array.isArray(r.escalation) ? r.escalation : ["strong"];
   if (!escalation.every((e) => (ROLES as readonly string[]).includes(e))) throw new Error('"escalation" may only list cheap and strong');
   const sw = { ...DEFAULT_SWITCH, ...(r.switch ?? {}) };
@@ -74,7 +70,7 @@ export function parseRoles(raw: unknown): RolesConfig {
   if (!(gate.minPriceRatio >= 1) || !(gate.minSavingsPct >= 0 && gate.minSavingsPct < 100)) throw new Error('"gate" needs minPriceRatio >= 1 and 0 <= minSavingsPct < 100');
   const context = { ...DEFAULT_CONTEXT, ...(r.context ?? {}) };
   if (!["diet", "full"].includes(context.mode) || !(context.prevMaxChars >= 500) || !(context.summaryChars >= 40)) throw new Error('"context" needs mode diet|full, prevMaxChars >= 500, summaryChars >= 40');
-  return { roles, escalation, switch: sw, gate, context };
+  return { escalation, switch: sw, gate, context };
 }
 
 export const defaultRoles = (): RolesConfig => parseRoles(defaults);

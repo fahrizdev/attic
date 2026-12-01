@@ -14,7 +14,7 @@ bun run typecheck
 bun run bench          # writes BENCHMARK.md
 ```
 
-With no config, Attic runs on **mock providers** (no keys, $0). To use real models, set these in `.env` (gitignored):
+With no config, Attic runs on **mock providers** (no keys, $0). To use real models, copy `.env.example` to `.env` (gitignored) and fill it in:
 
 ```bash
 ATTIC_ALLOW_REAL=1
@@ -24,8 +24,8 @@ ATTIC_DB=attic.db                       # request log (SQLite)
 # optional: ATTIC_PRICES="model=in/out,..."  (USD per million tokens)
 ```
 
-Tier format is `provider:model`. Providers: `groq`, `gemini`, `cerebras`, `anthropic` (plus `ollama` for local testing). OpenAI and xAI models are not supported yet.
-Hosted providers need `ATTIC_ALLOW_REAL=1`. Only Groq has been run against the real API; the others are untested.
+Tier format is `provider:model`. Supported providers: **`groq`** (hosted) and **`ollama`** (local). Any other provider name is refused at startup with a clear error.
+Groq needs `ATTIC_ALLOW_REAL=1` and `GROQ_API_KEY`. Ollama needs neither; point it at your server with `OLLAMA_HOST` (the variable Ollama itself reads; `127.0.0.1:11434` by default). `OLLAMA_URL` still works but is deprecated. Ollama models are priced at $0.
 
 ## Use
 
@@ -81,26 +81,13 @@ Trade-off: JSON-mode answers are not streamed; a streaming client receives the w
 - Fallback recovery adds buffering latency (~60 chars) on top of the fallback's own time to first token. See `BENCHMARK.md`.
 - Token usage and `n > 1` are not implemented.
 
-## Older notes: connecting paid providers
-
-Both adapters use plain `fetch`; no SDKs. They require **all** of:
-
-```bash
-# put these in .env (gitignored; Bun loads it automatically)
-ATTIC_ALLOW_REAL=1
-ATTIC_PRIMARY=gemini     GEMINI_API_KEY=...     GEMINI_MODEL=<model id>
-ATTIC_FALLBACK=anthropic ANTHROPIC_API_KEY=...  ANTHROPIC_MODEL=<model id>
-```
-
-Without `ATTIC_ALLOW_REAL=1`, startup refuses. Check current model IDs and free-tier terms in each provider's docs first; Gemini for Education and Claude Pro do not necessarily include API access. Verify the adapters with one tiny request before relying on them.
-
 ## Layout
 
 ```
 src/index.ts          Hono app, SSE layer, provider selection
 src/router.ts         failover loop, overlap trimming, timing
 src/streamMonitor.ts  stall/first-token timeouts, SSE fetch helper
-src/providers/        mock.ts (default), gemini.ts, anthropic.ts
+src/providers/        mock.ts (default), groq + ollama (OpenAI-compatible); gemini.ts, anthropic.ts kept but not wired
 src/types.ts          shared types, continuation prompt
 router.test.ts        bun:test suite (bun run verify = typecheck + all tests)     bench.ts  benchmarks
 ```
@@ -109,11 +96,11 @@ router.test.ts        bun:test suite (bun run verify = typecheck + all tests)   
 ## Step mode (one prompt, several models)
 
 Send `x-attic-mode: steps` (the chat does) and Attic plans the request into steps, picks a model per step, and streams one answer.
-- **Roles:** `roles.json` says which model is `cheap` and which is `strong` (`provider:model`). Edit two lines to swap models. `ATTIC_ROLES_FILE` points at another file.
+- **Models:** the cheap model is your first tier and the strong model your last (`ATTIC_TIERS`, or Settings in the app). Nothing overrides that choice. `roles.json` (or `ATTIC_ROLES_FILE`) only tunes switching, the gate and context; an old `roles` block in it is ignored with a warning.
 - **Planner:** rules, not a model: numbered lists, "then/finally", "plan, build and review X". Research, drafts, boilerplate and polish go to cheap; architecture, core logic and review go to strong.
-- **Switching rule:** strong steps always run on the strong model. Moving down to cheap happens only if the step is expected to write more than 1,500 tokens, or the cheap model is 3x+ cheaper per output token; otherwise it stays, because each switch re-sends the whole context at full price (no cache carries across models).
+- **Switching rule:** strong steps always run on the strong model. Moving down to cheap happens only if the step is expected to write more than 1,500 tokens, when prices and context size are known, only if the cheap model (re-reading the context included) is actually cheaper than staying; with unknown context, only if it is 2x+ cheaper per output token; otherwise it stays, because each switch re-sends the whole context at full price (no cache carries across models).
 - **Decision log:** every step is stored (step, model, reason, tokens, cost, latency): `GET /api/decisions` (add `?format=jsonl` for training data).
 - **Context diet:** each step is sent the task, a one-line recap of older steps, and the previous step's output (long ones keep their start and end), not the whole transcript. `context.mode: "full"` in `roles.json` restores the old behavior. Measured with reported tokens on a synthetic 6-step run: 56% fewer input tokens than re-sending everything; 4 steps: 40%. On a short live Groq run the saving was 8-18% on the last step, because outputs were small.
-- **"Worth routing?" gate:** before running a multi-step plan, Attic predicts the cost routed vs one call to the strong model. If the price gap is under 3x, or the predicted saving after re-sending context is under 15%, the whole task runs on the strong model (the baseline, so it never costs more) and the chat says why. Tune in `roles.json` (`gate`).
+- **"Worth routing?" gate:** before running a multi-step plan, Attic predicts the cost routed vs one call to the strong model. If the price gap is under 2x, the strong model is free (local), or the predicted saving after re-sending context is under 15%, the whole task runs on the strong model (the baseline, so it never costs more) and the chat says why. Tune in `roles.json` (`gate`).
 - **Rate limits and empty answers:** HTTP 429/503/529 are retried with backoff (honoring the provider's wait, capped per wait and per request, shown in the status line). An empty answer is treated as a failure and retried or handed off. If a step still can't produce output the request ends with an explicit error, never a blank step.
-- **Known limits:** each step re-reads earlier work, so input tokens grow per step (less with the diet). The gate's prediction uses planner priors and a rough prompt-size estimate; real costs always come from reported tokens. On Groq's free tier gpt-oss-120b is capped at 8,000 tokens per minute and gpt-oss-20b can stop at a length limit mid-answer; both were seen in live runs. With only a 2x price gap (gpt-oss-20b vs 120b) the gate runs everything on the strong model.
+- **Known limits:** each step re-reads earlier work, so input tokens grow per step (less with the diet). The gate's prediction uses planner priors and a rough prompt-size estimate; real costs always come from reported tokens. On Groq's free tier gpt-oss-120b is capped at 8,000 tokens per minute and gpt-oss-20b can stop at a length limit mid-answer; both were seen in live runs. gpt-oss-20b vs 120b is exactly a 2x gap: it clears the price check, but on short tasks the predicted saving is often under 15%, so the gate may still run everything on the strong model. An all-Ollama ladder never routes (nothing to save).

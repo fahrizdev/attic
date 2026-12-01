@@ -3,22 +3,17 @@ import { describe, expect, test } from "bun:test";
 import { defaultTiers, ollamaTiers } from "./app/tiers.cjs";
 
 describe("onboarding default tiers", () => {
-  test("groq key -> llama 8b cheap, 70b strong", () => {
+  test("groq key -> gpt-oss-20b cheap, gpt-oss-120b strong", () => {
     expect(defaultTiers("groq", [])).toEqual([
       { provider: "groq", model: "openai/gpt-oss-20b" },
       { provider: "groq", model: "openai/gpt-oss-120b" },
     ]);
   });
-  test("anthropic key -> two anthropic tiers, cheapest first", () => {
-    const t = defaultTiers("anthropic", []);
-    expect(t).toHaveLength(2);
-    expect(t![0]?.provider).toBe("anthropic");
-  });
   test("never overrides configured tiers", () => {
     expect(defaultTiers("groq", [{ provider: "groq", model: "x" }, { provider: "groq", model: "y" }])).toBeNull();
   });
-  test("unknown provider -> null", () => {
-    expect(defaultTiers("gemini", [])).toBeNull();
+  test("unsupported or unknown provider -> null (no defaults are invented)", () => {
+    for (const p of ["gemini", "anthropic", "openai", "nope"]) expect(defaultTiers(p, [])).toBeNull();
   });
   test("ollama: smallest by size is cheap, largest is strong; embedding models ignored", () => {
     const models = [
