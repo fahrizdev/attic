@@ -158,6 +158,17 @@
   .onb input { flex: 1; min-width: 180px; }
   .onb .status { font-size: 12.5px; min-height: 20px; margin-top: 8px; color: var(--muted); }
   .onb .status.ok { color: var(--ink); } .onb .status.bad { color: var(--bad); }
+  .onb .steps { list-style: none; display: flex; gap: 6px; padding: 0; margin: 4px 0 12px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+  .onb .steps li { border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; }
+  .onb .steps li.on { color: var(--ink); border-color: var(--line-strong); font-weight: 600; }
+  .onb .steps li.done { color: var(--ink); }
+  .onb .fld { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 180px; font-size: 12px; color: var(--muted); }
+  .onb .fld input { width: 100%; }
+  .onb .status { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+  .onb .status .fix { color: var(--ink); }
+  .onb .checks { margin: 0 0 10px; padding-left: 18px; font-size: 13px; color: var(--muted); }
+  .onb .checks li.ok { color: var(--ink); }
+  .onb .snip { font: 12px/1.5 var(--mono, ui-monospace, monospace); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; white-space: pre-wrap; word-break: break-all; margin: 0 0 10px; user-select: all; }
 
   .cwrap { flex: none; position: relative; padding: 0 20px 16px; }
   .cwrap::before { content: ""; position: absolute; left: 0; right: 0; top: -28px; height: 28px; background: linear-gradient(to bottom, rgba(25,25,25,0), var(--bg)); pointer-events: none; }
@@ -711,8 +722,10 @@ function renderTotal() {
   );
 }
 // ---------- first-run onboarding ----------
-// Keys are typed once, sent to the main process (Electron) for a 1-token test and encrypted by the OS keychain.
-// The page never reads a stored key back. In a plain browser (dev) keys come from the environment, so only mock mode is offered.
+// Guided setup in 3 steps: (1) Ollama host + installed model, (2) Groq key + model, (3) save and run a sample prompt.
+// Checks go to POST /api/setup-check on the local server. In Electron a typed key is sent to the main process on save
+// and encrypted by the OS keychain; the page never reads a stored key back. In a plain browser the server's settings
+// come from its environment, so step 3 shows the exact command instead of saving.
 let onboarded = true;
 try { onboarded = localStorage.getItem("attic.onboarded") === "1"; } catch {}
 async function initOnboarding() {
@@ -728,64 +741,151 @@ async function finishOnboarding() {
   try { if (window.attic) await window.attic.setOnboarded(true); } catch {}
   renderAll(); health();
 }
+// <onboard>
+// Pure helpers for the guided setup (loaded by onboarding-ui.test.ts, so the rules can't drift from the UI).
+const SAMPLE_PROMPT = "Research three ways to cache API responses, then write a short summary, then review it for mistakes.";
+const GROQ_DEFAULT = "openai/gpt-oss-120b", GROQ_CHEAP = "openai/gpt-oss-20b";
+/** Which tiers to save from the checks that passed. Cheapest first: Ollama ($0, local) before Groq (cloud). */
+function onboardTiers(o) {
+  const om = (o.ollamaModel || "").trim(), gm = (o.groqModel || "").trim() || GROQ_DEFAULT;
+  if (o.ollamaOk && om && o.groqOk) {
+    return { tiers: [{ provider: "ollama", model: om }, { provider: "groq", model: gm }],
+      note: "Steps the planner marks easy run on " + om + " (local, $0). Hard steps, and any local step that fails its check, go to " + gm + " on Groq." };
+  }
+  if (o.groqOk) {
+    if (gm === GROQ_CHEAP) return { error: "Pick a stronger Groq model than " + GROQ_CHEAP + " for the strong tier (for example " + GROQ_DEFAULT + "), or add Ollama in step 1." };
+    return { tiers: [{ provider: "groq", model: GROQ_CHEAP }, { provider: "groq", model: gm }],
+      note: "Cloud only: easy steps run on " + GROQ_CHEAP + ", hard ones on " + gm + ". Add Ollama later to run easy steps locally for $0." };
+  }
+  if (o.ollamaOk && om) {
+    const strong = (o.ollamaModels || []).map((m) => m.name).find((n) => n !== om && n !== om + ":latest" && om !== n + ":latest");
+    if (!strong) return { error: "Only " + om + " is installed. Add Groq in step 2 for a cloud fallback, or install a second model (ollama pull <model>)." };
+    return { tiers: [{ provider: "ollama", model: om }, { provider: "ollama", model: strong }],
+      note: "Local only: everything costs $0, so Attic runs each task on " + strong + " in one go (splitting can't save money) and there is no cloud fallback." };
+  }
+  return { error: "Pass at least one check (Ollama or Groq) first, or try mock mode." };
+}
+/** Shell line for running the proxy from a terminal with these tiers. Never contains a key. */
+function envSnippet(o, tiers) {
+  const parts = [];
+  if (o.ollamaHost && tiers.some((t) => t.provider === "ollama")) parts.push("OLLAMA_HOST=" + o.ollamaHost);
+  if (tiers.some((t) => t.provider === "groq")) parts.push("GROQ_API_KEY=<your key>", "ATTIC_ALLOW_REAL=1");
+  parts.push("ATTIC_TIERS=" + tiers.map((t) => t.provider + ":" + t.model).join(","));
+  return parts.join(" ") + " bun start";
+}
+// </onboard>
+
+// Setup progress survives re-renders (renderAll rebuilds the card). The typed key stays in page memory only until saved.
+const ob = { step: 0, ollamaHost: "", ollamaModel: "", ollamaModels: [], ollamaOk: false, ollamaSkipped: false, groqKey: "", groqModel: GROQ_DEFAULT, groqOk: false, groqSkipped: false, msg: "", fix: "", cls: "" };
+async function setupCheck(body) {
+  const r = await fetch("/api/setup-check", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => null);
+  if (!r.ok || !j) throw new Error((j && j.error && j.error.message) || "The local server answered HTTP " + r.status + ".");
+  return j;
+}
+function runSample() {
+  finishOnboarding();
+  $("prompt").value = SAMPLE_PROMPT; send();
+}
 function onboardCard() {
   if (onboarded) return null;
   const card = el("div", "onb");
-  const status = el("div", "status"); status.setAttribute("role", "status");
-  const say = (msg, cls) => { status.textContent = msg; status.className = "status " + (cls || ""); };
-  const mockBtn = el("button", "ghost", "Try mock mode"); mockBtn.type = "button";
-  mockBtn.onclick = async () => {
+  const status = el("div", "status"); status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite");
+  const say = (msg, cls, fix) => { ob.msg = msg; ob.cls = cls || ""; ob.fix = fix || ""; paintStatus(); };
+  const paintStatus = () => {
+    status.className = "status " + ob.cls; status.replaceChildren();
+    if (ob.msg) status.append(el("span", "", ob.msg));
+    if (ob.fix) status.append(el("span", "fix", ob.fix));
+  };
+  const go = (n) => { ob.step = n; ob.msg = ob.fix = ob.cls = ""; renderAll(); };
+  const btn = (label, cls, fn) => { const b = el("button", cls || "ghost", label); b.type = "button"; b.onclick = fn; return b; };
+  const busyRun = async (b, fn) => { b.disabled = true; try { await fn(); } catch (e) { say(e.message || "That didn't work.", "bad"); } b.disabled = false; };
+  const mockBtn = btn("Try mock mode", "ghost link", async () => {
     mockBtn.disabled = true;
-    try { if (window.attic) { const s = await window.attic.getSettings(); if (s.tiers.length) { const r = await window.attic.saveSettings({ tiers: [] }); if (!r.ok) { say(r.error, "bad"); mockBtn.disabled = false; return; } } } } catch {}
+    try { if (window.attic) { const st = await window.attic.getSettings(); if (st.tiers.length) { const r = await window.attic.saveSettings({ tiers: [] }); if (!r.ok) { say(r.error, "bad"); mockBtn.disabled = false; return; } } } } catch {}
     finishOnboarding();
-  };
-  card.append(el("h2", "", "Connect a model"));
-  if (!window.attic) {
-    card.append(el("p", "", "No key needed to look around: mock mode runs the whole pipeline with scripted answers and illustrative prices. Real keys come from the environment in this mode."), mockBtn);
-    return card;
+  });
+
+  card.append(el("h2", "", "Set up routing"));
+  const bar = el("ol", "steps");
+  ["Local: Ollama", "Cloud: Groq", "Run a sample"].forEach((t, i) => { const li = el("li", i === ob.step ? "on" : i < ob.step ? "done" : "", (i + 1) + ". " + t); if (i === ob.step) li.setAttribute("aria-current", "step"); bar.append(li); });
+  card.append(bar);
+  const field = (label, input) => { const l = el("label", "fld"); l.append(el("span", "", label), input); return l; };
+
+  if (ob.step === 0) {
+    card.append(el("p", "", "Ollama runs models on your machine for $0. Attic sends easy steps here first. Skip this if you only want Groq."));
+    const host = el("input"); host.value = ob.ollamaHost; host.placeholder = "127.0.0.1:11434 (default)"; host.spellcheck = false;
+    host.oninput = () => { ob.ollamaHost = host.value; ob.ollamaOk = false; };
+    const model = el("input"); model.value = ob.ollamaModel; model.placeholder = "e.g. llama3.2"; model.spellcheck = false; model.setAttribute("list", "olmodels");
+    model.oninput = () => { ob.ollamaModel = model.value; ob.ollamaOk = false; };
+    const dl = el("datalist"); dl.id = "olmodels"; ob.ollamaModels.forEach((m) => { const o = el("option"); o.value = m.name; dl.append(o); });
+    const check = btn("Check Ollama", "ghost", () => busyRun(check, async () => {
+      say("Checking Ollama…");
+      const r = (await setupCheck({ ollama: { host: ob.ollamaHost, model: ob.ollamaModel } })).ollama;
+      ob.ollamaModels = r.models || [];
+      if (r.ok && !ob.ollamaModel.trim()) {
+        ob.ollamaModel = ob.ollamaModels.length ? ob.ollamaModels[ob.ollamaModels.length - 1].name : ""; // smallest = cheap tier
+        ob.ollamaOk = false; renderAll();
+        say(r.detail + " Picked " + ob.ollamaModel + " (smallest); change it if you like, then check again.", "ok");
+        return;
+      }
+      ob.ollamaOk = !!r.ok; ob.ollamaSkipped = false;
+      if (r.ok) go(1); else { renderAll(); say(r.detail, "bad", r.fix); }
+    }));
+    const row = el("div", "row"); row.append(field("Host", host), field("Model", model));
+    card.append(row, dl);
+    const acts = el("div", "row"); acts.append(check, btn("Skip", "ghost", () => { ob.ollamaSkipped = true; ob.ollamaOk = false; go(1); }), mockBtn);
+    card.append(acts);
+  } else if (ob.step === 1) {
+    card.append(el("p", "", window.attic
+      ? "Groq is the cloud tier: hard steps, plus any local step that fails its check, go here. Your key is stored in the system keychain and never shown again."
+      : "Groq is the cloud tier: hard steps, plus any local step that fails its check, go here. Leave the key empty to check the GROQ_API_KEY the local server was started with."));
+    const key = el("input"); key.type = "password"; key.autocomplete = "off"; key.spellcheck = false; key.value = ob.groqKey;
+    key.placeholder = window.attic ? "gsk_…" : "gsk_… (optional: uses GROQ_API_KEY)";
+    key.oninput = () => { ob.groqKey = key.value; ob.groqOk = false; };
+    const model = el("input"); model.value = ob.groqModel; model.spellcheck = false;
+    model.oninput = () => { ob.groqModel = model.value; ob.groqOk = false; };
+    const check = btn("Check Groq", "ghost", () => busyRun(check, async () => {
+      say("Checking Groq…");
+      const r = (await setupCheck({ groq: { key: ob.groqKey, model: ob.groqModel } })).groq;
+      ob.groqOk = !!r.ok; ob.groqSkipped = false;
+      if (r.ok) go(2); else say(r.detail, "bad", r.fix);
+    }));
+    const row = el("div", "row"); row.append(field("API key", key), field("Strong model", model));
+    const acts = el("div", "row"); acts.append(btn("Back", "ghost", () => go(0)), check, btn("Skip", "ghost", () => { ob.groqSkipped = true; ob.groqOk = false; go(2); }), mockBtn);
+    card.append(row, acts);
+  } else {
+    const plan = onboardTiers(ob);
+    const checks = el("ul", "checks");
+    checks.append(el("li", ob.ollamaOk ? "ok" : "", ob.ollamaOk ? "Ollama: " + ob.ollamaModel + " installed" : "Ollama: skipped"),
+      el("li", ob.groqOk ? "ok" : "", ob.groqOk ? "Groq: key accepted, " + (ob.groqModel || GROQ_DEFAULT) + " available" : "Groq: skipped"));
+    card.append(checks);
+    const acts = el("div", "row");
+    if (plan.error) {
+      card.append(el("p", "", plan.error));
+      acts.append(btn("Back", "ghost", () => go(ob.groqSkipped || !ob.groqOk ? 1 : 0)), mockBtn);
+    } else if (window.attic) {
+      card.append(el("p", "", plan.note), el("p", "", "Save, then Attic runs a sample multi-step prompt through your real setup. The plan, each step's model, any retries and the cost receipt appear under the answer."));
+      const save = btn("Save and run sample", "ghost", () => busyRun(save, async () => {
+        say("Saving and checking the models…");
+        const keys = ob.groqKey.trim() ? { groq: ob.groqKey } : undefined;
+        const r = await window.attic.saveSettings({ tiers: plan.tiers, ...(keys && { keys }), ollamaHost: ob.ollamaOk ? ob.ollamaHost.trim() : null });
+        if (!r.ok) { say(r.error || "Couldn't save.", "bad"); return; }
+        ob.groqKey = "";
+        runSample();
+      }));
+      acts.append(btn("Back", "ghost", () => go(1)), save, mockBtn);
+    } else {
+      card.append(el("p", "", plan.note), el("p", "", "In a browser, the server's settings come from its environment. Restart it with:"));
+      const pre = el("pre", "snip", envSnippet(ob, plan.tiers)); card.append(pre);
+      const now = el("p", "", ""); card.append(now);
+      fetch("/health").then((r) => r.json()).then((h) => { now.textContent = "Running now: " + (h.tiers || []).map((t) => t.provider + ":" + (t.model || "")).join(" → ") + ". The sample runs on whatever the server is running."; }).catch(() => {});
+      acts.append(btn("Back", "ghost", () => go(1)), btn("Run sample routing check", "ghost", runSample), mockBtn);
+    }
+    card.append(acts);
   }
-  card.append(el("p", "", "Paste your Groq API key (stored in your system keychain, never shown again), use local Ollama, or try mock mode with no key."));
-  const sel = el("select"); sel.setAttribute("aria-label", "Provider");
-  for (const [v, n] of [["groq", "Groq"]]) { const o = el("option", "", n); o.value = v; sel.append(o); }
-  const key = el("input"); key.type = "password"; key.autocomplete = "off"; key.spellcheck = false; key.placeholder = "API key"; key.setAttribute("aria-label", "API key");
-  const test = el("button", "ghost", "Test connection"); test.type = "button";
-  const use = el("button", "ghost", "Save and continue"); use.type = "button"; use.hidden = true;
-  key.oninput = () => { use.hidden = true; };
-  test.onclick = async () => {
-    if (!key.value.trim()) { say("Paste a key first.", "bad"); return; }
-    test.disabled = true; use.hidden = true; say("Testing…");
-    try {
-      const r = await window.attic.testKey({ provider: sel.value, key: key.value });
-      if (r.ok) { say("Connected (" + r.ms + " ms).", "ok"); use.hidden = false; } else say(r.error || "That didn't work.", "bad");
-    } catch { say("Couldn't run the test.", "bad"); }
-    test.disabled = false;
-  };
-  use.onclick = async () => {
-    use.disabled = true;
-    try {
-      const cur = await window.attic.getSettings();
-      const r = await window.attic.saveSettings({ tiers: cur.tiers, keys: { [sel.value]: key.value } });
-      if (!r.ok) { say(r.error, "bad"); use.disabled = false; return; }
-      key.value = "";
-      say(r.defaulted && r.tiers && r.tiers.length >= 2
-        ? "Saved. Using " + r.tiers[0].model + " (cheap) and " + r.tiers[r.tiers.length - 1].model + " (strong); change them under Settings."
-        : "Saved. Your key is stored; your existing tiers are unchanged.", "ok");
-      setTimeout(finishOnboarding, 1800);
-    } catch { say("Couldn't save the key.", "bad"); use.disabled = false; }
-  };
-  const oll = el("button", "ghost", "Use local Ollama"); oll.type = "button";
-  oll.onclick = async () => {
-    oll.disabled = true; say("Looking for Ollama…");
-    try {
-      const r = await window.attic.connectOllama();
-      if (!r.ok) { say(r.error, "bad"); oll.disabled = false; return; }
-      say("Connected: " + r.tiers[0].model + " (cheap), " + r.tiers[1].model + " (strong).", "ok");
-      setTimeout(finishOnboarding, 1800);
-    } catch { say("Couldn't connect to Ollama.", "bad"); oll.disabled = false; }
-  };
-  const row = el("div", "row"); row.append(sel, key);
-  const row2 = el("div", "row"); row2.append(test, use, oll, mockBtn);
-  card.append(row, row2, status);
+  paintStatus();
+  card.append(status);
   return card;
 }
 

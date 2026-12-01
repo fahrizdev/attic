@@ -12,6 +12,7 @@
     "bench": "bun bench.ts",
     "app": "electron .",
     "app:smoke": "ATTIC_SMOKE=1 electron .",
+    "build:web": "bun build api/waitlist.ts --target=bun --outdir=out/web-check && test -f site/index.html",
     "build:proxy": "bun build --compile src/index.ts --outfile dist/attic-proxy",
     "dist": "bun run build:proxy && electron-builder --mac dmg --arm64"
   },

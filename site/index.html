@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="color-scheme" content="dark" />
 <title>Attic | Cheap AI first. Smart AI only if it fails.</title>
-<meta name="description" content="A Mac app that sends every AI request to your cheapest model, and switches to a stronger one mid-answer if it fails. OpenAI-compatible. Bring your own keys." />
+<meta name="description" content="A Mac app that splits each AI request into steps, runs easy steps on a local Ollama model for $0, and sends hard ones, or any local step that falls short, to Groq. OpenAI-compatible. Bring your own Groq key." />
 <meta property="og:type" content="website" />
 <meta property="og:title" content="Attic | Cheap AI first. Smart AI only if it fails." />
 <meta property="og:description" content="A Mac app that routes every AI request to your cheapest model and switches to a stronger one mid-answer if it fails." />
@@ -157,6 +157,13 @@
 
   .final { text-align: center; padding: 128px 0 0; }
   .final h2 { max-width: 16em; margin: 0 auto 30px; font-size: clamp(34px, 5vw, 60px); }
+  .wl { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; max-width: 520px; margin: 0 auto; }
+  .wl input[type=email] { flex: 1; min-width: 220px; height: 46px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); font: 400 16px var(--sans); }
+  .wl input[type=email][aria-invalid=true] { border-color: var(--bad); }
+  .wl .btn:disabled { opacity: .6; cursor: default; }
+  .wl-msg { min-height: 24px; margin: 12px auto 26px; color: var(--muted); font-size: 15px; max-width: 520px; }
+  .wl-msg.ok { color: var(--ok); } .wl-msg.bad { color: var(--bad); }
+  .vh, .hp { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .toast { position: fixed; left: 50%; bottom: 24px; z-index: 40; transform: translate(-50%, 12px); max-width: calc(100vw - 32px); padding: 12px 18px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface-2); color: var(--text); font-size: 15px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
   footer { margin-top: 112px; border-top: 1px solid var(--line); padding: 30px 0 44px; color: var(--faint); font-size: 14.5px; }
@@ -194,7 +201,7 @@
   <div class="wrap">
     <a class="brand" href="#top" aria-label="Attic home"><svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#fff"/><path d="M16 6l8.500 19h-4.200l-1.600-3.800h-5.400L11.700 25H7.500z" fill="#06070b"/></svg>Attic</a>
     <nav class="links" aria-label="Main"><a href="#how">How it works</a><a href="#estimate">Savings</a><a href="#workflows">Workflows</a><a href="#security">Security</a><a href="#faq">FAQ</a></nav>
-    <div class="right"><a class="btn primary sm" href="#waitlist" data-waitlist>Join waitlist</a></div>
+    <div class="right"><a class="btn primary sm" href="#waitlist">Join waitlist</a></div>
   </div>
 </header>
 
@@ -202,10 +209,10 @@
   <div class="hero">
     <div class="wrap">
       <h1><span>Most AI requests are easy.</span><span>You're paying for hard ones.</span></h1>
-      <p class="sub">Attic sends every request to your cheapest model first. If it fails, a stronger model finishes the answer in the same stream. You change one line of code.</p>
-      <div class="cta"><a class="btn primary" href="#waitlist" data-waitlist>Join waitlist</a><a class="btn secondary" href="#how">See how it works</a></div>
+      <p class="sub">Attic splits each request into steps. Easy steps run on a local Ollama model for $0; hard steps, and any local step that falls short, go to Groq in the cloud. Every run ends with a cost receipt. You change one line of code.</p>
+      <div class="cta"><a class="btn primary" href="#waitlist">Join waitlist</a><a class="btn secondary" href="#how">See how it works</a></div>
       <div class="trust" aria-label="At a glance">
-        <span><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.500l3.200 3L13 4.500"/></svg>Working today: 108 tests, live runs on Groq</span>
+        <span><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.500l3.200 3L13 4.500"/></svg>Groq (cloud) + Ollama (local)</span>
         <span><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.500l3.200 3L13 4.500"/></svg>Bring your own keys</span>
         <span><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.500l3.200 3L13 4.500"/></svg>Runs on your Mac</span>
       </div>
@@ -214,38 +221,33 @@
 
   <div class="preview">
     <div class="wrap">
-      <div class="frame" role="img" aria-label="The Attic app dashboard with sample data: stats and a request log where one request starts on the cheap model and finishes on the smart model">
+      <div class="frame" role="img" aria-label="Sample run in the Attic dashboard: a prompt split into three steps. Step 1 runs locally on Ollama for $0, step 2 falls short twice locally and is finished by Groq, step 3 runs on Groq. A receipt compares the cost with running everything on the strong model.">
         <div class="win">
-          <div class="chrome"><i></i><i></i><i></i><b>Attic · sample data</b></div>
+          <div class="chrome"><i></i><i></i><i></i><b>Attic · sample run</b></div>
           <div class="app">
             <div class="app-head">
               <div class="app-title"><i></i>Attic</div>
-              <div class="ladder">Tiers, cheapest first: <span class="pill p0">gpt-oss-20b</span> → <span class="pill p1">gpt-oss-120b</span></div>
+              <div class="ladder">Cheapest first: <span class="pill p0">ollama · llama3.2 · $0</span> → <span class="pill p1">groq · gpt-oss-120b</span></div>
             </div>
             <div class="band">
-              <div><small>Requests</small><b>1,284</b><em>none failed</em></div>
-              <div><small>Handoffs</small><b>187</b><em>15% needed a bigger model</em></div>
-              <div><small>Cost</small><b>$0.54</b><em>from reported tokens</em></div>
-              <div><small>Saved (est.)</small><b class="good">53%</b><em>vs. always gpt-oss-120b, listed price</em></div>
-              <div><small>Tokens</small><b>1.9M</b><em>as reported by the providers</em></div>
-              <div><small>Avg latency</small><b>1.21 s</b><em>first token 312 ms</em></div>
+              <div><small>Steps</small><b>3</b><em>split from one prompt</em></div>
+              <div><small>Ran locally</small><b>1 of 3</b><em>on Ollama, $0</em></div>
+              <div><small>Retries</small><b>2</b><em>step 2: weak output, then Groq</em></div>
+              <div><small>Cost</small><b>$0.0006</b><em>reported tokens × list price</em></div>
+              <div><small>All on gpt-oss-120b</small><b>$0.0012</b><em>estimate, never run</em></div>
+              <div><small>Saved</small><b class="good">48%</b><em>on this sample run</em></div>
             </div>
             <div class="tbl" id="tbl">
-              <div class="tbl-title">Recent requests</div>
-              <div class="row head"><span>Time</span><span>Prompt</span><span>Path</span><span class="why">Why escalated</span><span class="lat">Latency</span><span class="cost">Cost</span></div>
-              <div class="row stream"><span>09:41:18</span><span>Summarize this support ticket</span><span><span class="pill p0">gpt-oss-20b</span></span><span class="why">none</span><span class="lat">0.84 s</span><span class="cost">$0.0003</span></div>
-              <div class="row stream"><span>09:41:15</span><span>Explain hash map collisions</span><span><span class="pill p0">gpt-oss-20b</span><span class="arrow">→</span><span class="pill p1 late on">gpt-oss-120b</span></span><span class="why bad">stall: no token for 800 ms</span><span class="lat">1.97 s</span><span class="cost">$0.0011</span></div>
-              <div class="row stream"><span>09:41:11</span><span>Extract fields as JSON</span><span><span class="pill p0">gpt-oss-20b</span></span><span class="why">none</span><span class="lat">1.12 s</span><span class="cost">$0.0004</span></div>
-              <div class="row stream"><span>09:41:06</span><span>Rewrite this paragraph</span><span><span class="pill p0">gpt-oss-20b</span></span><span class="why">none</span><span class="lat">0.91 s</span><span class="cost">$0.0003</span></div>
-              <div class="row stream"><span>09:40:58</span><span>Classify sentiment of a review</span><span><span class="pill p0">gpt-oss-20b</span></span><span class="why">none</span><span class="lat">0.62 s</span><span class="cost">$0.0001</span></div>
-              <div class="row stream"><span>09:40:52</span><span>Draft a refund reply</span><span><span class="pill p0">gpt-oss-20b</span></span><span class="why">none</span><span class="lat">1.48 s</span><span class="cost">$0.0004</span></div>
-              <div class="row stream"><span>09:40:47</span><span>Extract invoice totals as JSON</span><span><span class="pill p0">gpt-oss-20b</span><span class="arrow">→</span><span class="pill p1 late on">gpt-oss-120b</span></span><span class="why bad">invalid JSON: missing "total"</span><span class="lat">2.31 s</span><span class="cost">$0.0012</span></div>
-              <div class="row stream"><span>09:40:41</span><span>Translate this email to Spanish</span><span><span class="pill p0">gpt-oss-20b</span></span><span class="why">none</span><span class="lat">1.05 s</span><span class="cost">$0.0003</span></div>
+              <div class="tbl-title">“Research three ways to cache API responses, then write a short summary, then review it.”</div>
+              <div class="row head"><span>Step</span><span>Task</span><span>Ran on</span><span class="why">Retries / fallback</span><span class="lat">Time</span><span class="cost">Cost</span></div>
+              <div class="row stream"><span>1/3</span><span>Research caching options</span><span><span class="pill p0">llama3.2</span></span><span class="why">first try, local</span><span class="lat">4.10 s</span><span class="cost">$0</span></div>
+              <div class="row stream"><span>2/3</span><span>Write the summary</span><span><span class="pill p0">llama3.2</span><span class="arrow">→</span><span class="pill p1 late on">gpt-oss-120b</span></span><span class="why bad">weak output twice → Groq</span><span class="lat">3.20 s</span><span class="cost">$0.0003</span></div>
+              <div class="row stream"><span>3/3</span><span>Review for mistakes</span><span><span class="pill p1">gpt-oss-120b</span></span><span class="why">reviews run on the strong model</span><span class="lat">2.10 s</span><span class="cost">$0.0003</span></div>
             </div>
           </div>
         </div>
       </div>
-      <p class="sample">Sample data. The window shows the real app layout.</p>
+      <p class="sample">Sample run with illustrative numbers, not usage data. Costs use Groq's listed gpt-oss-120b price; Ollama runs on your machine for $0. The real dashboard shows only your own runs.</p>
     </div>
   </div>
 
@@ -254,8 +256,8 @@
       <div class="sec-head rv"><h2>How it works</h2><p class="lead">Point your app at Attic. Everything else happens in the stream.</p></div>
       <div class="steps rv">
         <div class="step"><div class="viz"><span><span class="k">base_url</span> = "localhost:3000/v1"</span><span>POST /v1/chat/completions</span></div><h3>Your request comes in</h3><p>A normal OpenAI-style request. One line changes in your code.</p></div>
-        <div class="step"><div class="viz"><span>tier 1 · cheap model</span><div class="bars"><i style="width:22%"></i><i style="width:16%"></i><i style="width:26%"></i><i style="width:14%"></i></div></div><h3>The cheap model answers</h3><p>The answer streams from your cheapest model first.</p></div>
-        <div class="step"><div class="viz"><span><span class="bad">tier 1 stalled</span> → <span class="ok">tier 2</span></span><div class="bars"><i style="width:30%"></i><i class="c"></i><i class="s" style="width:50%"></i></div></div><h3>If it fails, a smart one finishes</h3><p>A stronger model continues mid-sentence, in the same stream.</p></div>
+        <div class="step"><div class="viz"><span>step 1 · ollama · $0</span><span>step 2 · ollama · $0</span><span>step 3 · groq</span></div><h3>It's split into steps</h3><p>Attic plans the request as steps. Easy ones run on your local Ollama model for $0; hard ones go to Groq.</p></div>
+        <div class="step"><div class="viz"><span><span class="bad">local check failed</span> → retry → <span class="ok">groq</span></span><div class="bars"><i style="width:30%"></i><i class="c"></i><i class="s" style="width:50%"></i></div></div><h3>Falls short? Retry, then Groq</h3><p>A local step that errors or gives a weak answer is retried, then handed to Groq automatically. You get a receipt for what it cost.</p></div>
       </div>
       <div class="fails rv"><span>What counts as a failure:</span><span class="t">Stall</span><span class="t">Error</span><span class="t">Cut off</span><span class="t">Repeating</span><span class="t">Garbled</span><span class="t">Invalid JSON</span></div>
     </div>
@@ -313,7 +315,7 @@
         <li><b>Direct to providers</b><span>Prompts go straight from your Mac to the providers you configure. There's no Attic server in between.</span></li>
         <li><b>A local log</b><span>The request log is a file on your machine. You can read it, and you can delete it.</span></li>
       </ul>
-      <div class="works rv"><span class="works-label">Providers. Bring your own keys:</span><span class="prov ok">Groq <small>tested</small></span><span class="prov ok">Ollama <small>tested</small></span><span class="prov">Gemini <small>untested</small></span><span class="prov">Cerebras <small>untested</small></span><span class="prov">Anthropic <small>untested</small></span></div>
+      <div class="works rv"><span class="works-label">Supported providers:</span><span class="prov ok">Groq <small>cloud</small></span><span class="prov ok">Ollama <small>local, $0</small></span></div>
     </div>
   </section>
 
@@ -323,10 +325,10 @@
       <ul class="limits rv">
         <li><b>A handoff can read slightly differently.</b> A second model can't resume the first one's reasoning. Attic resumes on a word boundary and trims overlap, but style can shift.</li>
         <li><b>It catches failures, not wrong answers.</b> Refusals are deliberately not escalated.</li>
-        <li><b>Savings are estimates, not a bill.</b> Your cost uses the tokens each provider reports, at its listed price. The comparison assumes the strongest model would use the same number of tokens. List prices can change.</li>
+        <li><b>Receipts compare against an estimate.</b> Your cost uses the tokens Groq reports, at its listed price (Ollama is $0). The comparison assumes the strong model would use the same number of tokens; it is never actually run. List prices can change.</li>
         <li><b>JSON mode isn't streamed.</b> Attic validates the whole answer first, then sends it.</li>
         <li><b>No tool calling or image input yet.</b> Attic handles text chat completions only, so agents that call tools won't work through it today.</li>
-        <li><b>Live-tested so far:</b> token counts were checked against real Groq responses only. Other providers' usage reports are covered by tests, not yet by live runs.</li>
+        <li><b>Groq and Ollama only.</b> Those are the two providers Attic supports. Ollama costs $0 because it runs on your machine; you need a Groq key for the cloud tier.</li>
         <li><b>Mac only for now.</b> The app isn't published yet.</li>
       </ul>
     </div>
@@ -348,38 +350,59 @@
   <div class="final" id="waitlist">
     <div class="wrap rv">
       <h2>Easy requests should cost almost nothing. With Attic, they do.</h2>
-      <div class="cta"><a class="btn primary" href="#waitlist" data-waitlist>Join waitlist</a><button class="btn secondary" id="copySetup" type="button">Copy the one-line setup</button></div>
+      <form class="wl" id="wl" novalidate>
+        <label for="wl-email" class="vh">Email address</label>
+        <input type="email" id="wl-email" name="email" autocomplete="email" inputmode="email" maxlength="254" placeholder="you@example.com" required aria-describedby="wl-msg" />
+        <div class="hp" aria-hidden="true"><label for="wl-site">Leave this empty</label><input type="text" id="wl-site" name="website" tabindex="-1" autocomplete="off" /></div>
+        <button class="btn primary" id="wl-btn" type="submit">Join waitlist</button>
+      </form>
+      <p class="wl-msg" id="wl-msg" role="status" aria-live="polite">We'll email you once, when the Mac app is ready. No spam, no sharing.</p>
+      <div class="cta"><button class="btn secondary" id="copySetup" type="button">Copy the one-line setup</button></div>
     </div>
   </div>
 </main>
 
-<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <footer class="layer"><div class="wrap"><span class="fl"><strong>Attic</strong><span>© 2026</span></span><nav class="fn" aria-label="Footer"><a href="#how">How it works</a><a href="#limits">Limits</a><a href="#faq">FAQ</a><a href="#waitlist">Join the waitlist</a></nav></div></footer>
 
 <script>
-  // Set this to your hosted waitlist form (Tally, Formspree, Google Form...). Until then the buttons say the waitlist isn't open yet.
-  const WAITLIST_URL = "https://tally.so/r/xVDlMr";
-
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const $ = (id) => document.getElementById(id);
-  const toast = $("toast");
 
   // sticky bar gets a hairline once you scroll
   const bar = $("bar");
   const onScroll = () => bar.classList.toggle("stuck", scrollY > 8);
   addEventListener("scroll", onScroll, { passive: true }); onScroll();
 
-  // waitlist buttons: real links to the hosted form when it is set, otherwise a friendly "not open yet" toast
-  document.querySelectorAll("[data-waitlist]").forEach((a) => {
-    if (WAITLIST_URL) { a.href = WAITLIST_URL; a.target = "_blank"; a.rel = "noopener noreferrer"; return; }
-    a.addEventListener("click", (e) => {
+  // <waitlist>
+  // Inline waitlist: POSTs JSON to /api/waitlist (a Vercel function). "Saved" is shown only after a 2xx answer.
+  const WL_EMAIL = /^[^\s@<>()",;:]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*\.[A-Za-z]{2,}$/;
+  function waitlistMessage(status, body) {
+    if (status >= 200 && status < 300 && body && body.ok) return { cls: "ok", text: "You're on the list. We'll email you when the Mac app is ready." };
+    if (status === 400 && body && body.error) return { cls: "bad", text: body.error };
+    if (status === 503 || status === 404 || status === 405) return { cls: "bad", text: "The waitlist isn't accepting signups right now. Nothing was submitted." };
+    return { cls: "bad", text: "Your signup didn't go through. Please try again in a minute." };
+  }
+  // </waitlist>
+  (function () {
+    const form = $("wl"), input = $("wl-email"), btn = $("wl-btn"), msg = $("wl-msg");
+    const show = (cls, text) => { msg.className = "wl-msg " + cls; msg.textContent = text; };
+    input.addEventListener("input", () => input.removeAttribute("aria-invalid"));
+    form.addEventListener("submit", async (e) => {
       e.preventDefault();
-      toast.textContent = "The waitlist isn't open yet. Check back soon.";
-      toast.classList.add("show");
-      clearTimeout(toast._t); toast._t = setTimeout(() => toast.classList.remove("show"), 4200);
+      const email = input.value.trim();
+      if (!WL_EMAIL.test(email) || email.length > 254) { input.setAttribute("aria-invalid", "true"); show("bad", "Enter a valid email address, like you@example.com."); input.focus(); return; }
+      btn.disabled = true; btn.textContent = "Sending…"; show("", "Sending…");
+      let status = 0, body = null;
+      try {
+        const r = await fetch("/api/waitlist", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, website: $("wl-site").value }) });
+        status = r.status; body = await r.json().catch(() => null);
+      } catch {}
+      const m = waitlistMessage(status, body); show(m.cls, m.text);
+      btn.disabled = false; btn.textContent = "Join waitlist";
+      if (m.cls === "ok") form.reset();
     });
-  });
+  })();
 
   // copy setup line
   $("copySetup").addEventListener("click", async (e) => {

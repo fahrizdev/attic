@@ -5,7 +5,7 @@ const path = require("node:path");
 const fs = require("node:fs");
 const net = require("node:net");
 const { defaultTiers } = require("./tiers.cjs");
-const { PROVIDERS, KEY_ENV, sanitizeConfig, validateTiers, missingKeys, buildEnv, checkModels, commitSettings, ollamaHostFromEnv } = require("./config.cjs");
+const { PROVIDERS, KEY_ENV, sanitizeConfig, validateTiers, missingKeys, buildEnv, checkModels, commitSettings, effectiveOllamaHost, normalizeOllamaHost } = require("./config.cjs");
 const { spawn } = require("node:child_process");
 const ROOT = path.join(__dirname, "..");
 const SMOKE = process.env.ATTIC_SMOKE === "1";
@@ -163,6 +163,7 @@ ipcMain.handle("attic:get-settings", (e) => {
   return {
     port,
     tiers: cfg.tiers,
+    ollamaHost: cfg.ollamaHost ?? null, // saved in setup; null = OLLAMA_HOST from the environment, else the default
     onboarded: cfg.onboarded || cfg.tiers.length > 0 || Object.keys(cfg.keys).length > 0, // existing setups skip the first-run card
     keysSaved: Object.fromEntries(Object.keys(KEY_ENV).map((p) => [p, !!cfg.keys[p]])), // booleans only, never the keys
     encryptionAvailable: safeStorage.isEncryptionAvailable(),
@@ -223,6 +224,14 @@ ipcMain.handle("attic:save-settings", async (e, input) => {
   if (v.error) return { ok: false, error: v.error };
   const prev = readConfig();
   const next = { ...prev, tiers: v.tiers, keys: { ...prev.keys } };
+  // Optional Ollama host from guided setup: a string sets it, "" or null clears it (back to OLLAMA_HOST / default).
+  if (input && "ollamaHost" in input) {
+    const h = input.ollamaHost;
+    if (h === null || (typeof h === "string" && !h.trim())) delete next.ollamaHost;
+    else if (typeof h === "string" && h.length <= 300) {
+      try { next.ollamaHost = normalizeOllamaHost(h); } catch (err) { return { ok: false, error: err.message }; }
+    } else return { ok: false, error: "The Ollama host must be text like 127.0.0.1:11434." };
+  }
   const plain = {}; // keys typed in this call, in memory only
   for (const [prov, val] of Object.entries(input?.keys ?? {})) {
     if (!KEY_ENV[prov]) return { ok: false, error: `Provider "${prov}" isn't supported. Use Groq or Ollama.` };
@@ -243,7 +252,7 @@ ipcMain.handle("attic:save-settings", async (e, input) => {
   if (missing.length) return { ok: false, error: `Missing API key for: ${missing.join(", ")}` };
   if (next.tiers.length) {
     let ollamaHost;
-    try { ollamaHost = ollamaHostFromEnv(process.env); } catch (err) { return { ok: false, error: err.message }; }
+    try { ollamaHost = effectiveOllamaHost(next, process.env); } catch (err) { return { ok: false, error: err.message }; }
     const groqKey = plain.groq ?? (next.keys.groq ? decryptKey(next.keys.groq) : null);
     const chk = await checkModels(next.tiers, { fetch, ollamaHost, groqKey });
     if (!chk.ok) return chk;
@@ -256,7 +265,7 @@ ipcMain.handle("attic:save-settings", async (e, input) => {
 ipcMain.handle("attic:connect-ollama", async (e) => {
   if (!ownPage(e)) throw new Error("forbidden");
   let host;
-  try { host = ollamaHostFromEnv(process.env); } catch (err) { return { ok: false, error: err.message }; }
+  try { host = effectiveOllamaHost(readConfig(), process.env); } catch (err) { return { ok: false, error: err.message }; }
   let models;
   try {
     const r = await fetch(host + "/api/tags", { signal: AbortSignal.timeout(4000) });

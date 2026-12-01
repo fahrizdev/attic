@@ -27,6 +27,11 @@ function normalizeOllamaHost(raw) {
   return `${u.protocol}//${u.host}${p}`;
 }
 
+/** The host the app should use: the one saved in setup, else the environment's, else the default. Throws if invalid. */
+function effectiveOllamaHost(cfg, env) {
+  return cfg && cfg.ollamaHost ? normalizeOllamaHost(cfg.ollamaHost) : ollamaHostFromEnv(env);
+}
+
 /** OLLAMA_HOST, else the deprecated OLLAMA_URL, else the default. Same precedence as the proxy. */
 function ollamaHostFromEnv(env) {
   return normalizeOllamaHost(env.OLLAMA_HOST || env.OLLAMA_URL || "");
@@ -55,7 +60,16 @@ function sanitizeConfig(raw) {
   for (const [prov, val] of Object.entries(rawKeys)) {
     if (KEY_ENV[prov] && typeof val === "string" && val) keys[prov] = val;
   }
-  return { cfg: { tiers, keys, onboarded: c.onboarded === true }, notes };
+  const cfg = { tiers, keys, onboarded: c.onboarded === true };
+  // Optional Ollama server chosen during setup. Kept only if valid; otherwise the env/default host is used.
+  if (typeof c.ollamaHost === "string" && c.ollamaHost.trim()) {
+    try {
+      cfg.ollamaHost = normalizeOllamaHost(c.ollamaHost);
+    } catch {
+      notes.push(`Ignored the saved Ollama host "${c.ollamaHost}" (not a valid host); using ${OLLAMA_DEFAULT_HOST} or OLLAMA_HOST.`);
+    }
+  }
+  return { cfg, notes };
 }
 
 /** Validates tiers from the settings form. Returns clean tiers or an error sentence. Nothing is saved here. */
@@ -92,6 +106,7 @@ function buildEnv(cfg, opts) {
     delete env.ATTIC_ALLOW_REAL;
     return { env, problems, mode: "mock" };
   };
+  if (cfg.ollamaHost) env.OLLAMA_HOST = cfg.ollamaHost; // saved in setup: wins over the inherited environment
   if (env.OLLAMA_HOST || env.OLLAMA_URL) {
     try {
       env.OLLAMA_HOST = ollamaHostFromEnv(env);
@@ -201,6 +216,7 @@ module.exports = {
   GROQ_MODELS_URL,
   normalizeOllamaHost,
   ollamaHostFromEnv,
+  effectiveOllamaHost,
   sanitizeConfig,
   validateTiers,
   missingKeys,

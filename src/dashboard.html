@@ -73,6 +73,14 @@
   .reason { color: var(--muted); font-size: 12.5px; }
   .empty { color: var(--muted); padding: 14px 0 2px; }
   .note { color: var(--muted); font-size: 12.5px; max-width: 70ch; }
+  #runsPanel .ph { justify-content: flex-start; flex-wrap: wrap; } .ph .link { margin-left: auto; font-size: 12.5px; }
+  .samplebar { border: 1px dashed var(--line-strong); border-radius: 8px; padding: 8px 12px; margin: 8px 0 12px; font-size: 12.5px; color: var(--muted); } .samplebar b { color: var(--ink); font-weight: 600; }
+  .run { border-top: 1px solid var(--line); padding: 12px 0; } .run:first-child { border-top: 0; }
+  .run .rhead { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; font-size: 13px; } .run .rhead .p { flex: 1; min-width: 200px; }
+  .run table { margin-top: 8px; } .run td, .run th { padding: 6px 10px 6px 0; font-size: 12.5px; }
+  .tgt { font: 11.5px var(--mono); padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
+  .tgt.local { background: var(--ok-wash); color: var(--ok); } .tgt.cloud { background: rgba(255,255,255,.10); color: var(--ink); } .tgt.mock, .tgt.other { background: rgba(255,255,255,.05); color: var(--muted); }
+  .retry { color: #fbbf24; } .receipt { margin-top: 8px; font-size: 12.5px; color: var(--muted); } .receipt b { color: var(--ink); font-weight: 600; }
 
   .banner { display: none; align-items: center; gap: 14px; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; }
   .banner span { flex: 1; min-width: 220px; } .banner b { font-weight: 600; }
@@ -201,6 +209,13 @@
     <div class="empty" id="empty">No requests yet.</div>
   </div>
 
+  <div class="panel" id="runsPanel">
+    <div class="ph"><h2>Routing runs</h2><span class="sub" id="runsSub">multi-step requests from this machine's log</span><button class="link" id="sampleBtn" type="button" aria-pressed="false">Show a sample</button></div>
+    <div class="samplebar" id="sampleBar" hidden><b>Sample, not your data.</b> Illustrative numbers showing what a run looks like. Nothing here was sent to a model.</div>
+    <div id="runs"></div>
+    <div class="empty" id="runsEmpty">No multi-step runs yet. Send a prompt from the chat window (it splits work into steps) and each step's model, retries and receipt appear here.</div>
+  </div>
+
   <p class="note">Costs are estimates: about 4 characters per token and list prices that may be out of date. They show relative savings, not a bill.</p>
 </div>
 
@@ -290,14 +305,130 @@ function renderRows(rows) {
 
 async function refresh() {
   try {
-    const [s, rows] = await Promise.all([fetch("/api/stats").then((r) => r.json()), fetch("/api/requests?limit=25").then((r) => r.json())]);
+    const [s, rows, dec] = await Promise.all([fetch("/api/stats").then((r) => r.json()), fetch("/api/requests?limit=25").then((r) => r.json()), fetch("/api/decisions?limit=300").then((r) => r.json()).catch(() => [])]);
     $("dot").classList.remove("off");
     if (JSON.stringify(s.tiers) !== JSON.stringify(tierInfo.map(({ provider, model }) => ({ provider, model })))) renderLadder(s.tiers);
-    renderStats(s); renderRows(rows);
+    renderStats(s); renderRows(rows); renderRuns(groupRuns(rows, Array.isArray(dec) ? dec : []).slice(0, 8), s.tiers);
     $("demoNote").style.display = s.demo ? "flex" : "none";
     $("banner").style.display = window.attic && s.tiers.every((t) => !t.model) ? "flex" : "none";
   } catch { $("dot").classList.add("off"); }
 }
+
+// ---------- routing runs ----------
+// <runs>
+// Pure helpers (loaded by runs.test.ts). Real runs come only from /api/requests + /api/decisions; nothing here invents
+// a number. A receipt appears only when every call reported usage, every model had a price and a baseline exists.
+/** Where a step ran. Ollama is local and free; Groq is the cloud tier; mock is simulated. */
+function targetOf(provider) {
+  if (provider === "ollama") return { kind: "local", label: "Ollama · local · $0" };
+  if (provider === "groq") return { kind: "cloud", label: "Groq · cloud" };
+  if (provider === "mock") return { kind: "mock", label: "mock · simulated" };
+  return { kind: "other", label: provider || "unknown" };
+}
+/** model name -> provider, from the tiers a request actually used (decision rows store the bare model name). */
+function providerMap(req, ladder) {
+  const m = {};
+  for (const t of ladder || []) if (t.model) m[t.model] = t.provider;
+  for (const t of req.tiers || []) if (t.model) m[t.model] = t.provider;
+  return m;
+}
+/** Group decision rows under their request, steps in order, newest request first. Requests with no steps are skipped. */
+function groupRuns(requests, decisions) {
+  const by = {};
+  for (const d of decisions || []) (by[d.request_id] ||= []).push(d);
+  return (requests || [])
+    .filter((r) => by[r.id])
+    .map((r) => ({ req: r, steps: by[r.id].slice().sort((a, b) => a.step_idx - b.step_idx) }))
+    .sort((a, b) => b.req.ts - a.req.ts);
+}
+/** What happened to one step: kept, retried, moved to another model, or failed. */
+function stepOutcome(d) {
+  const moved = d.final_model && d.final_model !== d.chosen_model;
+  const tries = d.attempts || 1;
+  if (tries > 1 || moved) {
+    return { retried: true, text: (tries > 1 ? tries + " tries" : "1 try") + (d.retry_reason ? " · " + d.retry_reason : "") + (moved ? " · finished on " + d.final_model : "") };
+  }
+  return { retried: false, text: d.escalated ? "handed off mid-answer" : "first try" };
+}
+/** Cost receipt for a run, or why there isn't one. Never a number unless it is backed by reported usage + prices. */
+function receiptOf(run, pmap) {
+  const r = run.req;
+  const simulated = run.steps.some((d) => pmap[d.final_model || d.chosen_model] === "mock") || (r.tiers || []).some((t) => t.provider === "mock");
+  if (r.status !== "ok") return { ok: false, why: "No receipt: the run didn't finish." };
+  if (r.cost_usd == null || !r.cost_complete) return { ok: false, why: "No receipt: a model call reported no token usage or has no listed price, so the cost would be a guess." };
+  if (r.baseline_usd == null) return { ok: false, why: "No receipt: no price for the strongest model to compare against." };
+  const saved = r.baseline_usd - r.cost_usd;
+  const local = run.steps.filter((d) => pmap[d.final_model || d.chosen_model] === "ollama").length;
+  return {
+    ok: true, simulated, cost: r.cost_usd, baseline: r.baseline_usd, baselineModel: r.baseline_model, saved,
+    pct: r.baseline_usd > 0 ? Math.round((100 * saved) / r.baseline_usd) : null, localSteps: local, steps: run.steps.length,
+  };
+}
+// Labelled sample for the "Show a sample" toggle. Clearly fake: id "sample", and the UI shows a banner over it.
+// Costs follow the verified Groq list prices (gpt-oss-120b: $0.15 in / $0.60 out per 1M tokens), Ollama is $0.
+const SAMPLE_RUN = {
+  req: { id: "sample", ts: 0, prompt_preview: "Research three ways to cache API responses, then write a short summary, then review it for mistakes.", status: "ok",
+    tiers: [{ provider: "ollama", model: "llama3.2" }, { provider: "groq", model: "openai/gpt-oss-120b" }],
+    cost_usd: 0.000615, cost_complete: 1, baseline_usd: 0.001185, baseline_model: "openai/gpt-oss-120b", total_ms: 9400 },
+  steps: [
+    { step_idx: 0, step_of: 3, title: "Research caching options", kind: "research", role: "cheap", chosen_model: "llama3.2", final_model: "llama3.2", action: "start", attempts: 1, retry_reason: null, escalated: 0, out_tokens: 700, cost_usd: 0, latency_ms: 4100 },
+    { step_idx: 1, step_of: 3, title: "Write the summary", kind: "write", role: "cheap", chosen_model: "llama3.2", final_model: "openai/gpt-oss-120b", action: "stay", attempts: 3, retry_reason: "weak output: empty", escalated: 0, out_tokens: 450, cost_usd: 0.000345, latency_ms: 3200 },
+    { step_idx: 2, step_of: 3, title: "Review for mistakes", kind: "review", role: "strong", chosen_model: "openai/gpt-oss-120b", final_model: "openai/gpt-oss-120b", action: "switch", attempts: 1, retry_reason: null, escalated: 0, out_tokens: 300, cost_usd: 0.00027, latency_ms: 2100 },
+  ],
+};
+// </runs>
+
+let showSample = false, lastRuns = [], lastLadder = [];
+function renderRuns(runs, ladder) {
+  lastRuns = runs; lastLadder = ladder;
+  const list = showSample ? [SAMPLE_RUN] : runs;
+  $("sampleBar").hidden = !showSample;
+  $("runsEmpty").style.display = list.length ? "none" : "block";
+  $("runsSub").textContent = showSample ? "sample" : "multi-step requests from this machine's log";
+  $("runs").replaceChildren(...list.map((run) => {
+    const pmap = providerMap(run.req, ladder);
+    const box = document.createElement("div"); box.className = "run";
+    const head = document.createElement("div"); head.className = "rhead";
+    const when = document.createElement("span"); when.className = "num reason"; when.textContent = run.req.id === "sample" ? "sample" : new Date(run.req.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const p = document.createElement("span"); p.className = "p"; p.textContent = run.req.prompt_preview;
+    const tot = document.createElement("span"); tot.className = "num reason"; tot.textContent = run.steps.length + " steps · " + ms(run.req.total_ms);
+    head.append(when, p, tot); box.append(head);
+    const tbl = document.createElement("table");
+    tbl.innerHTML = "<thead><tr><th>Step</th><th>Ran on</th><th>Why this model</th><th>Retries / fallback</th><th>Tokens out</th><th>Cost</th><th>Time</th></tr></thead>";
+    const tb = document.createElement("tbody");
+    for (const d of run.steps) {
+      const tr = document.createElement("tr");
+      const td = (text, cls) => { const c = document.createElement("td"); if (cls) c.className = cls; if (text != null) c.textContent = text; tr.append(c); return c; };
+      td((d.step_idx + 1) + "/" + d.step_of + " " + d.title);
+      const model = d.final_model || d.chosen_model;
+      const t = targetOf(pmap[model]);
+      const on = td(); const tag = document.createElement("span"); tag.className = "tgt " + t.kind; tag.textContent = t.label;
+      on.append(tag, document.createTextNode(" " + short(model)));
+      td(d.kind + " → " + d.role + " model (" + d.action + ")", "reason");
+      const o = stepOutcome(d); td(o.text, o.retried ? "reason retry" : "reason");
+      td(d.out_tokens == null ? "—" : d.out_tokens.toLocaleString(), "num");
+      td(t.kind === "local" ? "$0" : usd(d.cost_usd), "num");
+      td(ms(d.latency_ms), "num");
+      tb.append(tr);
+    }
+    tbl.append(tb);
+    const wrap = document.createElement("div"); wrap.className = "scroll"; wrap.append(tbl); box.append(wrap);
+    const rc = receiptOf(run, pmap);
+    const rec = document.createElement("div"); rec.className = "receipt";
+    if (!rc.ok) rec.textContent = rc.why;
+    else {
+      const b = document.createElement("b"); b.textContent = "Receipt: " + usd(rc.cost) + " vs " + usd(rc.baseline) + " on " + short(rc.baselineModel) + " alone";
+      rec.append(b, document.createTextNode(
+        " · " + (rc.saved >= 0 ? "saved " + usd(rc.saved) + (rc.pct != null ? " (" + rc.pct + "%)" : "") : "cost " + usd(-rc.saved) + " more") +
+        " · " + rc.localSteps + " of " + rc.steps + " steps ran locally for $0" +
+        ". Cost from provider-reported tokens × listed prices; the baseline is an estimate (that model was never run)." +
+        (rc.simulated ? " Simulated models: illustrative only." : "")));
+    }
+    box.append(rec);
+    return box;
+  }));
+}
+$("sampleBtn").onclick = () => { showSample = !showSample; $("sampleBtn").textContent = showSample ? "Show my runs" : "Show a sample"; $("sampleBtn").setAttribute("aria-pressed", String(showSample)); renderRuns(lastRuns, lastLadder); };
 
 // ---------- timeline ----------
 const FAIL_LABEL = { stall: "Stall", drop: "Dropped connection", loop: "Repetition loop", garble: "Garbled output", invalid_json: "Invalid JSON" };

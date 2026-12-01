@@ -10,6 +10,7 @@ import { DEFAULT_CONTEXT, DEFAULT_GATE, DEFAULT_SWITCH, defaultRoles, parseRoles
 import { ollamaHostFromEnv } from "./ollama.ts";
 import { route, tiersOf, type RouterConfig } from "./router.ts";
 import { planLLM } from "./planner.ts";
+import { runSetupCheck, type SetupCheckBody } from "./setup.ts";
 import { routeSteps, type StepConfig, type StepsResult } from "./stepRouter.ts";
 import { DEFAULT_FIRST_TOKEN_MS, DEFAULT_STALL_MS } from "./streamMonitor.ts";
 import { MOCK_PRICES, baselineCostUSD, priceTable, runCost } from "./pricing.ts";
@@ -213,11 +214,13 @@ export type AppOptions = AppConfig & {
   /** Public "try it" mode: strangers may call this server, so cap everything. Off by default. */
   demo?: DemoOptions;
   /** Models for step mode (x-attic-mode: steps). Defaults to the ends of the tier ladder. */
+  /** Guided setup (POST /api/setup-check): network and env are injectable so tests never touch the network. */
+  setup?: { fetch?: (input: string, init?: RequestInit) => Promise<Response>; env?: Record<string, string | undefined> };
   steps?: { models: Record<Role, Provider>; escalation?: Role[]; switch?: SwitchConfig; gate?: Partial<GateConfig>; context?: Partial<ContextConfig>; planner?: StepConfig["planner"] };
 };
 
 export function createApp(config: AppOptions) {
-  const { telemetry = new Telemetry(), demo: demoOpts, steps: stepsOpt, probe = liveProbe, ...routerConfig } = config;
+  const { telemetry = new Telemetry(), demo: demoOpts, steps: stepsOpt, probe = liveProbe, setup: setupOpt, ...routerConfig } = config;
   const demo = demoOpts ? new DemoGuard(demoOpts) : undefined;
   const cfg: RouterConfig = {
     stallMs: DEFAULT_STALL_MS,
@@ -289,6 +292,18 @@ export function createApp(config: AppOptions) {
     } finally {
       clearTimeout(timer);
     }
+  });
+
+  // Guided setup: is Ollama reachable with the model installed, does Groq accept the key and offer the model?
+  // Off in the public demo (it would let strangers make this server fetch arbitrary hosts). Keys are never echoed.
+  app.post("/api/setup-check", async (c) => {
+    if (demo) return c.json({ error: { message: "disabled in demo mode", type: "forbidden" } }, 403);
+    const b = (await c.req.json().catch(() => null)) as SetupCheckBody | null;
+    if (!b || typeof b !== "object" || (!b.ollama && !b.groq)) {
+      return c.json({ error: { message: 'send {"ollama": {...}} and/or {"groq": {...}}', type: "invalid_request_error" } }, 400);
+    }
+    const res = await runSetupCheck(b, { fetch: setupOpt?.fetch ?? ((u, i) => fetch(u, i)), env: setupOpt?.env ?? process.env });
+    return c.json(res);
   });
 
   app.get("/health", (c) =>

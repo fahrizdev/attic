@@ -179,3 +179,25 @@ describe("OLLAMA_HOST normalization matches the proxy", () => {
     expect(ollamaHostFromEnv({})).toBe("http://127.0.0.1:11434");
   });
 });
+
+describe("Ollama host chosen in guided setup", () => {
+  const { effectiveOllamaHost } = cfgMod;
+  test("a valid saved host is kept (normalized); an invalid one is dropped with a note", () => {
+    expect(sanitizeConfig({ ollamaHost: "192.168.1.20" }).cfg.ollamaHost).toBe("http://192.168.1.20:11434");
+    const bad = sanitizeConfig({ ollamaHost: "ftp://nope" });
+    expect(bad.cfg.ollamaHost).toBeUndefined();
+    expect(bad.notes.join(" ")).toContain("Ignored the saved Ollama host");
+    expect(sanitizeConfig({ ollamaHost: "  " }).cfg.ollamaHost).toBeUndefined();
+  });
+  test("the saved host wins over the inherited OLLAMA_HOST in the proxy env", () => {
+    const cfg = { tiers: [{ provider: "ollama", model: "a" }, { provider: "ollama", model: "b" }], keys: {}, ollamaHost: "http://10.0.0.2:11434" };
+    const r = buildEnv(cfg, { ...OPTS, baseEnv: { OLLAMA_HOST: "127.0.0.1:9999", OLLAMA_URL: "http://x:1" } });
+    expect(r.env.OLLAMA_HOST).toBe("http://10.0.0.2:11434");
+    expect(r.env.OLLAMA_URL).toBeUndefined();
+  });
+  test("effectiveOllamaHost: saved, else env, else default", () => {
+    expect(effectiveOllamaHost({ ollamaHost: "10.0.0.2" }, { OLLAMA_HOST: "a:1" })).toBe("http://10.0.0.2:11434");
+    expect(effectiveOllamaHost({}, { OLLAMA_HOST: "a:1" })).toBe("http://a:1");
+    expect(effectiveOllamaHost(null, {})).toBe("http://127.0.0.1:11434");
+  });
+});

@@ -1,0 +1,27 @@
+# The Vercel deploy is the marketing site (site/) plus one function (api/waitlist.ts).
+# Keep the desktop app, the local proxy, local data and secrets out of the upload.
+.env
+.env.*
+!.env.example
+*.db
+*.db-*
+attic.db*
+.claude
+.impeccable
+app
+build
+dist
+out
+release
+src
+node_modules
+site/wallpaper
+*.test.ts
+bench.ts
+BENCHMARK.md
+RESEARCH.md
+DESIGN.md
+DECISIONS.md
+Dockerfile
+roles.json
+venv

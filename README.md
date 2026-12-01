@@ -1,6 +1,6 @@
 # Attic
 
-A small OpenAI-compatible proxy that streams from a primary model (Gemini) and, if it fails mid-answer, continues the **same SSE connection** with a fallback (Claude).
+A small OpenAI-compatible proxy that splits a prompt into steps, runs easy steps on a local **Ollama** model ($0) and hard ones on **Groq**, and, if a model fails mid-answer, continues the **same SSE connection** on the next tier. Groq and Ollama are the only supported providers.
 
 Tiers are ordered cheapest to strongest (any number). Detects stalls, errors, dropped streams and repetition loops. Handoffs land on a word boundary.
 
@@ -104,3 +104,28 @@ Send `x-attic-mode: steps` (the chat does) and Attic plans the request into step
 - **"Worth routing?" gate:** before running a multi-step plan, Attic predicts the cost routed vs one call to the strong model. If the price gap is under 2x, the strong model is free (local), or the predicted saving after re-sending context is under 15%, the whole task runs on the strong model (the baseline, so it never costs more) and the chat says why. Tune in `roles.json` (`gate`).
 - **Rate limits and empty answers:** HTTP 429/503/529 are retried with backoff (honoring the provider's wait, capped per wait and per request, shown in the status line). An empty answer is treated as a failure and retried or handed off. If a step still can't produce output the request ends with an explicit error, never a blank step.
 - **Known limits:** each step re-reads earlier work, so input tokens grow per step (less with the diet). The gate's prediction uses planner priors and a rough prompt-size estimate; real costs always come from reported tokens. On Groq's free tier gpt-oss-120b is capped at 8,000 tokens per minute and gpt-oss-20b can stop at a length limit mid-answer; both were seen in live runs. gpt-oss-20b vs 120b is exactly a 2x gap: it clears the price check, but on short tasks the predicted saving is often under 15%, so the gate may still run everything on the strong model. An all-Ollama ladder never routes (nothing to save).
+
+## Guided setup (chat window)
+
+The first-run card walks through three steps, each checked by `POST /api/setup-check` on the local proxy (disabled in demo mode):
+1. **Ollama:** host (`OLLAMA_HOST`, default `127.0.0.1:11434`) and a model; checks the server answers and the model is in `/api/tags`. Failures say what to do (`ollama serve`, `ollama pull <model>`, fix the host).
+2. **Groq:** API key and strong model; checks Groq accepts the key and lists the model. The key is used only for the check and never echoed. In a browser, an empty key checks the proxy's `GROQ_API_KEY`.
+3. **Sample run:** in the desktop app, saves the ladder (Ollama first, Groq last) and sends a multi-step sample prompt. In a browser it prints the `ATTIC_TIERS=... bun start` line to restart with (never containing a key) and runs the sample on whatever the server runs now.
+
+Either step can be skipped (Groq-only or Ollama-only ladders), or use mock mode.
+
+## Routing runs (dashboard)
+
+The dashboard's **Routing runs** panel shows real multi-step requests from the local log: each step's model and target (Ollama · local · $0 or Groq · cloud), why it was picked, retries (count, reason, which model finished it), tokens, cost and time. A receipt appears only when every call reported usage, every model has a listed price and a baseline price exists; otherwise it says why there is none. The baseline is an estimate (that model was never run). With no runs it shows an empty state. **Show a sample** displays one clearly bannered illustrative run; it is never mixed with your data.
+
+## Marketing site + waitlist (Vercel)
+
+`site/` is a static page; `api/waitlist.ts` is a single Bun function. `vercel.json` sets `framework: null`, `bunVersion: "1.x"`, `outputDirectory: "site"` and `buildCommand: "bun run build:web"` (bundles the function as a check). `.vercelignore` keeps `.env*`, `src/`, `app/`, tests and local databases out of the upload.
+
+Deploy: import the repo in Vercel (or `vercel deploy`), then set one environment variable:
+
+```bash
+WAITLIST_WEBHOOK_URL=https://...   # any https endpoint that accepts a JSON POST {email, source, createdAt}
+```
+
+Without it the form honestly answers "isn't accepting signups right now" (503) and nothing is stored. Signups are "saved" only when the webhook answers 2xx. The email is never logged; bots that fill the hidden `website` field get a 200 and nothing is forwarded. Preview locally: `python3 -m http.server 3060 --directory site` (the form then reports that signups aren't accepted, since there's no function).
