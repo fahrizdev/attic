@@ -5,12 +5,18 @@ const path = require("node:path");
 const fs = require("node:fs");
 const net = require("node:net");
 const { defaultTiers } = require("./tiers.cjs");
-const { PROVIDERS, KEY_ENV, sanitizeConfig, validateTiers, missingKeys, buildEnv, checkModels, commitSettings, effectiveOllamaHost, normalizeOllamaHost } = require("./config.cjs");
+const { PROVIDERS, KEY_ENV, sanitizeConfig, freshConfig, validateTiers, missingKeys, buildEnv, checkModels, commitSettings, effectiveOllamaHost, normalizeOllamaHost } = require("./config.cjs");
 const { spawn } = require("node:child_process");
 const ROOT = path.join(__dirname, "..");
 const SMOKE = process.env.ATTIC_SMOKE === "1";
 
-if (process.env.ATTIC_USER_DATA) app.setPath("userData", process.env.ATTIC_USER_DATA);
+// Smoke runs must never touch the real login keychain: every rebuild has a new code hash, so the
+// "attic Safe Storage" item would trigger a macOS access prompt on each run. Chromium's mock keychain
+// still exercises safeStorage encryption end to end.
+if (SMOKE) app.commandLine.appendSwitch("use-mock-keychain");
+// Smoke runs also never write the real user's config: default to a throwaway profile.
+const userData = process.env.ATTIC_USER_DATA || (SMOKE ? fs.mkdtempSync(path.join(require("node:os").tmpdir(), "attic-smoke-")) : null);
+if (userData) app.setPath("userData", userData);
 const configPath = () => path.join(app.getPath("userData"), "config.json");
 
 let child = null;
@@ -187,9 +193,11 @@ ipcMain.handle("attic:test-key", async (e, input) => {
       body: JSON.stringify({ provider, key }),
     });
     const j = await r.json();
-    return j && typeof j.ok === "boolean" ? { ok: j.ok, ms: j.ms ?? 0, error: typeof j.error === "string" ? j.error : undefined } : { ok: false, ms: 0, error: "Unexpected reply from the local proxy." };
+    return j && typeof j.ok === "boolean"
+      ? { ok: j.ok, ms: j.ms ?? 0, error: typeof j.error === "string" ? j.error : undefined, code: typeof j.code === "string" ? j.code : undefined }
+      : { ok: false, ms: 0, error: "Unexpected reply from the local proxy.", code: "other" };
   } catch {
-    return { ok: false, ms: 0, error: "Couldn't reach the local proxy." };
+    return { ok: false, ms: 0, error: "Couldn't reach the local proxy.", code: "proxy" };
   }
 });
 
@@ -214,6 +222,31 @@ async function applySettings(prev, next) {
     }
   }
   return r;
+}
+
+// Dev only (never offered in a packaged build unless ATTIC_DEV=1): put this Mac back to a first launch. Deletes the saved
+// key, tiers and Ollama host through the same write -> restart -> roll back path as Settings. Chat history is kept.
+const DEV_TOOLS = !app.isPackaged || process.env.ATTIC_DEV === "1";
+async function performReset({ reload = true } = {}) {
+  const r = await applySettings(readConfig(), freshConfig());
+  if (r.ok && win) {
+    await win.webContents.executeJavaScript("try { localStorage.removeItem('attic.onboarded'); } catch {}").catch(() => {});
+    if (reload) win.reload();
+  }
+  return r;
+}
+async function resetOnboardingFromMenu() {
+  const { response } = await dialog.showMessageBox(win, {
+    type: "warning",
+    message: "Reset onboarding?",
+    detail: "This deletes the saved Groq key, model tiers and Ollama host from this Mac and restarts Attic's proxy, so the app opens like a first launch. Chat history is kept.",
+    buttons: ["Reset", "Cancel"],
+    defaultId: 1,
+    cancelId: 1,
+  });
+  if (response !== 0) return;
+  const r = await performReset();
+  if (!r.ok) dialog.showErrorBox("Couldn't reset onboarding", r.error);
 }
 
 // Save order: validate -> check the models really exist -> write -> restart -> (roll back on failure).
@@ -289,7 +322,7 @@ function createWindow() {
     height: 860,
     minWidth: 720,
     show: !SMOKE,
-    backgroundColor: "#ffffff",
+    backgroundColor: "#191919", // = --bg in src/*.html (ui.test.ts checks); a white default flashes on this dark UI at launch and resize
     titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
     trafficLightPosition: { x: 18, y: 16 },
     webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: true },
@@ -315,6 +348,7 @@ function buildMenu() {
       { role: "editMenu" },
       { label: "View", submenu: [{ role: "reload" }, { role: "toggleDevTools" }, { type: "separator" }, { role: "resetZoom" }, { role: "zoomIn" }, { role: "zoomOut" }] },
       { role: "windowMenu" },
+      ...(DEV_TOOLS ? [{ label: "Developer", submenu: [{ label: "Reset onboarding…", click: () => resetOnboardingFromMenu().catch((e) => dialog.showErrorBox("Couldn't reset onboarding", String(e.message || e))) }] }] : []),
     ]),
   );
 }
@@ -353,6 +387,12 @@ async function smoke() {
   out.keyLeakedToPage = JSON.stringify(after).includes("SMOKE_SECRET");
   out.keysSaved = after.keysSaved;
   out.healthAfter = (await (await fetch(`http://127.0.0.1:${port}/health`)).json()).tiers.map((t) => t.model);
+  // Dev reset: back to a first launch (no key, no tiers, not onboarded), and the proxy is healthy again in demo mode.
+  out.resetOk = (await performReset({ reload: false })).ok;
+  const reset = await js("window.attic.getSettings()");
+  out.afterReset = { onboarded: reset.onboarded, keysSaved: reset.keysSaved, tiers: reset.tiers.length, ollamaHost: reset.ollamaHost };
+  out.resetLeftNoKeyOnDisk = !fs.readFileSync(configPath(), "utf8").includes('"groq"');
+  out.healthAfterReset = (await (await fetch(`http://127.0.0.1:${port}/health`)).json()).tiers.map((t) => t.provider);
   out.badSave = await js(`window.attic.saveSettings({tiers:[{provider:'groq',model:'x'},{provider:'groq',model:'y'}], keys:{groq:null}})`);
   fake.close();
   out.foreignOriginBlocked = (await fetch(`http://127.0.0.1:${port}/health`, { headers: { origin: "https://evil.example" } })).status;
@@ -387,7 +427,25 @@ async function shoot() {
   app.exit(0);
 }
 
+// ATTIC_SMOKE_KEYCHAIN=write|read (release check, run the packaged app with its own ATTIC_USER_DATA): proves a key saved
+// by one launch is still decryptable by the next, i.e. the Keychain-held secret behind safeStorage survives relaunch.
+// Uses the same readConfig/writeConfig/decryptKey path as Settings. No window, no proxy; the probe is not a real key.
+function keychainCheck(mode) {
+  const PROBE = "gsk_KEYCHAIN_PROBE_not_a_real_key";
+  const result = (o) => { console.log("KEYCHAIN_RESULT " + JSON.stringify(o)); app.exit(o.ok ? 0 : 1); };
+  if (!safeStorage.isEncryptionAvailable()) return result({ ok: false, mode, error: "safeStorage unavailable (Keychain locked or denied)" });
+  if (mode === "write") {
+    const cfg = readConfig();
+    cfg.keys.groq = safeStorage.encryptString(PROBE).toString("base64");
+    writeConfig(cfg);
+    return result({ ok: true, mode, plaintextOnDisk: fs.readFileSync(configPath(), "utf8").includes(PROBE) });
+  }
+  const b64 = readConfig().keys.groq;
+  result({ ok: !!b64 && decryptKey(b64) === PROBE, mode, found: !!b64 });
+}
+
 app.whenReady().then(async () => {
+  if (process.env.ATTIC_SMOKE_KEYCHAIN) return keychainCheck(process.env.ATTIC_SMOKE_KEYCHAIN);
   if (process.platform === "darwin" && !app.isPackaged) app.dock?.setIcon(path.join(ROOT, "build", "icon.png"));
   buildMenu();
   try {

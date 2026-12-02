@@ -14,7 +14,9 @@
     "app:smoke": "ATTIC_SMOKE=1 electron .",
     "build:web": "bun build api/waitlist.ts --target=bun --outdir=out/web-check && test -f site/index.html",
     "build:proxy": "bun build --compile src/index.ts --outfile dist/attic-proxy",
-    "dist": "bun run build:proxy && electron-builder --mac dmg --arm64"
+    "dist": "bun run build:proxy:universal && electron-builder --mac dmg zip --universal",
+    "build:proxy:universal": "bash scripts/build-proxy-universal.sh",
+    "dist:verify": "bash scripts/verify-mac-build.sh release"
   },
   "devDependencies": {
     "@types/bun": "^1.4.4",
@@ -38,7 +40,8 @@
     "files": [
       "app/**",
       "build/icon.png",
-      "package.json"
+      "package.json",
+      "!node_modules/**"
     ],
     "extraResources": [
       {
@@ -48,23 +51,36 @@
     ],
     "mac": {
       "category": "public.app-category.developer-tools",
-      "identity": null,
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
       "target": [
         {
           "target": "dmg",
           "arch": [
-            "arm64"
+            "universal"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "universal"
           ]
         }
       ],
-      "icon": "build/icon.icns"
+      "icon": "build/icon.icns",
+      "artifactName": "Attic-mac.${ext}"
     },
     "dmg": {
       "title": "Attic",
-      "artifactName": "Attic-mac-arm64.${ext}"
-    }
+      "artifactName": "Attic-mac.${ext}"
+    },
+    "electronLanguages": [
+      "en"
+    ]
   },
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Attic: cheap models first, frontier when it counts.",
-  "author": "Attic"
+  "author": "Attic",
+  "productName": "Attic"
 }

@@ -72,6 +72,11 @@ function sanitizeConfig(raw) {
   return { cfg, notes };
 }
 
+/** What a brand-new install looks like on disk. The dev-only "Reset onboarding" writes exactly this (no keys, no tiers, no Ollama host). */
+function freshConfig() {
+  return { tiers: [], keys: {}, onboarded: false };
+}
+
 /** Validates tiers from the settings form. Returns clean tiers or an error sentence. Nothing is saved here. */
 function validateTiers(input) {
   const tiers = Array.isArray(input) ? input : [];
@@ -218,6 +223,7 @@ module.exports = {
   ollamaHostFromEnv,
   effectiveOllamaHost,
   sanitizeConfig,
+  freshConfig,
   validateTiers,
   missingKeys,
   buildEnv,

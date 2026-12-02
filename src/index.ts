@@ -199,15 +199,18 @@ const liveProbe: Probe = async ({ provider, key, model }, signal) => {
 };
 
 /** Plain-language failure, with the key scrubbed in case a provider echoes it. */
-function describeProbeError(e: unknown, key: string): string {
+function describeProbeError(e: unknown, key: string): { error: string; code: ProbeFailure } {
   const status = (e as { status?: number }).status;
   let msg = e instanceof Error ? e.message : String(e);
   if (key) msg = msg.split(key).join("[key]");
-  if (status === 401 || status === 403) return "The provider rejected this key (unauthorized).";
-  if (status === 429) return "Key accepted but rate limited; try again in a moment.";
-  if ((e as Error)?.name === "AbortError") return "Timed out after 10 s.";
-  return msg.slice(0, 200);
+  if (status === 401 || status === 403) return { error: "The provider rejected this key (unauthorized).", code: "rejected" };
+  if (status === 429) return { error: "Key accepted but rate limited; try again in a moment.", code: "rate_limited" };
+  if ((e as Error)?.name === "AbortError") return { error: "Timed out after 10 s.", code: "timeout" };
+  if ((e as { kind?: string }).kind === "connection" && status === undefined) return { error: "Couldn't reach the provider. Check your internet connection.", code: "offline" };
+  return { error: msg.slice(0, 200), code: "other" };
 }
+/** Why a connection check failed, so the setup screen can say what to do next without parsing sentences. */
+export type ProbeFailure = "rejected" | "rate_limited" | "timeout" | "offline" | "other";
 
 export type AppOptions = AppConfig & {
   /** Connection check used by POST /api/test-connection. Injectable so tests never touch the network. */
@@ -283,7 +286,7 @@ export function createApp(config: AppOptions) {
       return c.json({ error: { message: provider ? unsupported(provider) : "provider is required", type: "invalid_request_error" } }, 400);
     }
     if (provider === "mock") return c.json({ ok: true, ms: 0 });
-    if (!key) return c.json({ ok: false, ms: 0, error: "Paste a key first." });
+    if (!key) return c.json({ ok: false, ms: 0, error: "Paste a key first.", code: "empty" });
     const t0 = performance.now();
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), 10_000);
@@ -291,7 +294,7 @@ export function createApp(config: AppOptions) {
       await probe({ provider, key, model }, ac.signal);
       return c.json({ ok: true, ms: Math.round(performance.now() - t0) });
     } catch (e) {
-      return c.json({ ok: false, ms: Math.round(performance.now() - t0), error: describeProbeError(e, key) });
+      return c.json({ ok: false, ms: Math.round(performance.now() - t0), ...describeProbeError(e, key) });
     } finally {
       clearTimeout(timer);
     }

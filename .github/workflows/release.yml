@@ -1,0 +1,92 @@
+name: Release (macOS)
+
+# Push a tag like v0.1.0 to build the universal, ad-hoc-signed app and attach Attic-mac.dmg + Attic-mac.zip to a
+# GitHub Release. Run it by hand (Actions > Release (macOS) > Run workflow) to build and download the artifacts
+# without publishing anything.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write # create the release and upload assets; nothing else
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4 # matches the version the project is developed and tested with
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1" # electron-builder downloads the arm64 and x64 Electron itself
+
+      - name: Typecheck and test
+        run: bun run verify
+
+      - name: Work out the version
+        id: ver
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            v="${GITHUB_REF_NAME#v}"
+            if ! printf '%s' "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$'; then
+              echo "::error::Tag '$GITHUB_REF_NAME' isn't vMAJOR.MINOR.PATCH (e.g. v0.1.0 or v0.1.0-beta.1)"
+              exit 1
+            fi
+          else
+            v="$(bun -e 'console.log(require("./package.json").version)')"
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "Building Attic $v"
+
+      - name: Build universal proxy
+        run: bun run build:proxy:universal
+
+      - name: Build app (universal, ad-hoc signed) -> Attic-mac.dmg + Attic-mac.zip
+        run: bunx electron-builder --mac dmg zip --universal --publish never -c.extraMetadata.version="${{ steps.ver.outputs.version }}"
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false" # never pick up a stray certificate; the build config says ad-hoc ("-")
+
+      - name: Verify artifacts (names, universal, signature, DMG, proxy starts)
+        run: bash scripts/verify-mac-build.sh release
+        env:
+          EXPECT_VERSION: ${{ steps.ver.outputs.version }}
+
+      - name: Keep the artifacts on the workflow run
+        uses: actions/upload-artifact@v4
+        with:
+          name: Attic-mac-${{ steps.ver.outputs.version }}
+          path: |
+            release/Attic-mac.dmg
+            release/Attic-mac.zip
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # Not marked "pre-release" on purpose: install.sh and the site use /releases/latest/, which skips pre-releases.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release/Attic-mac.dmg release/Attic-mac.zip --clobber
+          else
+            printf '%s\n' \
+              '**Free, unsigned Mac beta.** macOS warns on first launch; install and bypass steps are in MAC_INSTALL.md.' \
+              '' \
+              'Quick install: `curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/main/install.sh | bash`' \
+              > "$RUNNER_TEMP/notes.md"
+            gh release create "$TAG" release/Attic-mac.dmg release/Attic-mac.zip \
+              --verify-tag --title "Attic $TAG" --notes-file "$RUNNER_TEMP/notes.md" --generate-notes
+          fi

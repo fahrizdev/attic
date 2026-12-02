@@ -6,44 +6,70 @@
 <meta name="color-scheme" content="dark" />
 <title>Attic</title>
 <style>
+  /* <tokens> Shared theme tokens: this block is identical in chat.html and dashboard.html (ui.test.ts enforces it).
+     Raw colors live ONLY here; everything else uses var(--token). */
   :root {
     color-scheme: dark;
-    --bg: #191919; --surface: #242424; --side: #141414; --pill: #2b2b2b; --ink: #ececec; --muted: #8e8e93;
-    --line: rgba(255,255,255,.08); --line-strong: rgba(255,255,255,.16);
-    --accent: #ececec; --accent-wash: rgba(255,255,255,.08); --ok: #34d399; --ok-wash: rgba(52,211,153,.12); --bad: #f87171;
+    /* surfaces */
+    --bg: #191919; --side: #141414; --elev: #242424; --pill: #2b2b2b; --pill-strong: #3a3a3c; --code-bg: #111111;
+    /* text */
+    --ink: #ececec; --ink-soft: #d0d0d4; --muted: #8e8e93; --on-ink: #141414; --white: #ffffff;
+    /* hairlines, washes, focus (white alpha) */
+    --line: rgba(255,255,255,.08); --line-strong: rgba(255,255,255,.16); --line-focus: rgba(255,255,255,.5);
+    --hover: rgba(255,255,255,.06); --wash: rgba(255,255,255,.1); --wash-strong: rgba(255,255,255,.15); --selection: rgba(255,255,255,.25);
+    /* status: ok = local / savings, bad = failure, warn = retry */
+    --accent: #ececec;
+    --ok: #34d399; --ok-wash: rgba(52,211,153,.12); --ok-line: rgba(52,211,153,.35); --ok-ring: rgba(52,211,153,.55);
+    --bad: #f87171; --bad-line: rgba(248,113,113,.35); --warn: #fbbf24;
+    /* overlays */
+    --scrim: rgba(0,0,0,.55); --glass: rgba(36,36,36,.92); --bg-clear: rgba(25,25,25,0);
+    --shadow-sm: 0 6px 24px rgba(0,0,0,.35); --shadow-md: 0 10px 32px rgba(0,0,0,.5); --shadow-lg: 0 24px 64px rgba(0,0,0,.5);
+    /* timeline bars */
+    --seg0: #76767b; --seg1: #a8a8ad; --seg2: #ececec;
+    /* one hue per model, in order of first appearance: [ink, tint]. None are green: emerald is reserved. */
+    --m0: #b4b4b8; --m0w: rgba(255,255,255,.07);
+    --m1: #8ab4ff; --m1w: rgba(138,180,255,.11);
+    --m2: #e8b872; --m2w: rgba(232,184,114,.11);
+    --m3: #c4a3f5; --m3w: rgba(196,163,245,.11);
+    --m4: #f09aa8; --m4w: rgba(240,154,168,.11);
     --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", sans-serif;
     --mono: "SF Mono", ui-monospace, monospace;
   }
+  /* </tokens> */
   * { box-sizing: border-box; }
-  html { scrollbar-color: var(--line-strong) var(--bg); }
+  html { scrollbar-color: var(--line-strong) transparent; }
   body { margin: 0; background: var(--bg); color: var(--ink); font: 400 14px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
-  ::selection { background: rgba(255,255,255,.25); color: #fff; }
-  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+  ::selection { background: var(--selection); color: var(--white); }
+  :focus-visible { outline: 2px solid var(--line-focus); outline-offset: 2px; border-radius: 3px; }
   h1, h2, h3, p { margin: 0; }
   .wrap { max-width: 1040px; margin: 0 auto; padding: 24px 24px 48px; }
   .mono, code { font-family: var(--mono); }
 
   header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-bottom: 20px; margin-bottom: 20px; border-bottom: 1px solid var(--line); }
   h1 { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 600; letter-spacing: -.02em; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-soft); }
   .dot.off { background: var(--bad); }
   .right { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
   .ladder { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
   .pill { font: 12.5px var(--mono); padding: 2px 8px; border-radius: 4px; white-space: nowrap; }
-  .p0 { background: rgba(255,255,255,.06); color: var(--ink); } .p1 { background: rgba(255,255,255,.10); color: var(--ink); } .p2 { background: rgba(255,255,255,.15); color: var(--ink); }
+  .p0 { background: var(--hover); color: var(--ink); } .p1 { background: var(--wash); color: var(--ink); } .p2 { background: var(--wash-strong); color: var(--ink); }
 
-  button { font: 500 13px var(--sans); height: 34px; padding: 0 14px; border-radius: 6px; border: 1px solid transparent; background: #ececec; color: #141414; cursor: pointer; }
-  button:hover:not(:disabled) { background: #fff; }
+  button { font: 500 13px var(--sans); height: 34px; padding: 0 14px; border-radius: 6px; border: 1px solid transparent; background: var(--ink); color: var(--on-ink); cursor: pointer; }
+  button:hover:not(:disabled) { background: var(--white); }
+  button:active:not(:disabled) { background: var(--ink-soft); }
   button:disabled { opacity: .5; cursor: default; }
-  .hbtn { background: transparent; color: var(--ink); border-color: var(--line-strong); } .hbtn:hover:not(:disabled) { background: rgba(255,255,255,.06); border-color: var(--line-strong); }
-  .link { background: none; border: 0; color: var(--accent); height: auto; padding: 4px 0; } .link:hover:not(:disabled) { background: none; color: #fff; text-decoration: underline; text-underline-offset: 3px; }
-  .xbtn { background: none; border: 0; color: var(--muted); font-size: 18px; padding: 0 8px; height: 34px; } .xbtn:hover:not(:disabled) { background: rgba(255,255,255,.06); color: var(--ink); }
+  .hbtn { background: transparent; color: var(--ink); border: 1px solid var(--line-strong); } .hbtn:hover:not(:disabled) { background: var(--hover); } .hbtn:active:not(:disabled) { background: var(--wash); }
+  a.hbtn { display: inline-flex; align-items: center; height: 34px; padding: 0 14px; border-radius: 6px; text-decoration: none; font: 500 13px var(--sans); }
+  .link { background: none; border: 0; color: var(--accent); height: auto; padding: 4px 0; text-decoration: underline; text-decoration-color: var(--line-focus); text-underline-offset: 3px; } .link:hover:not(:disabled) { background: none; color: var(--white); text-decoration-color: currentColor; }
+  .xbtn { background: none; border: 0; color: var(--muted); font-size: 18px; padding: 0 8px; height: 34px; } .xbtn:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
 
-  .panel { border: 1px solid var(--line); border-radius: 10px; padding: 18px; margin-bottom: 16px; background: var(--surface); }
+  .panel { border: 1px solid var(--line); border-radius: 10px; padding: 18px; margin-bottom: 16px; background: var(--elev); }
   h2 { font-size: 13px; font-weight: 600; margin-bottom: 12px; }
-  textarea, select, input[type=text], input[type=password], input[type=number] { font: 14px var(--sans); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  textarea, select, input[type=text], input[type=password], input[type=number] { font: 14px var(--sans); color: var(--ink); background: var(--bg); border: 1px solid var(--line-strong); border-radius: 8px; padding: 8px 10px; transition: border-color .15s ease; }
+  textarea:hover:not(:disabled), select:hover:not(:disabled), input:hover:not(:disabled) { border-color: var(--line-focus); }
+  textarea:disabled, select:disabled, input:disabled { opacity: .5; cursor: not-allowed; }
   textarea { width: 100%; min-height: 64px; resize: vertical; }
-  textarea::placeholder, input::placeholder { color: #6b6b70; }
+  textarea::placeholder, input::placeholder { color: var(--muted); }
   .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
   .grow { flex: 1; }
   label.chk { display: flex; gap: 8px; align-items: center; color: var(--muted); cursor: pointer; flex-wrap: wrap; }
@@ -51,13 +77,13 @@
   input[type=checkbox] { accent-color: var(--accent); }
   .out { margin-top: 14px; padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); min-height: 56px; white-space: pre-wrap; font-size: 15px; line-height: 1.7; }
   .out:empty::before { content: "Responses stream here. Use a button above to break the cheap model and watch a handoff."; color: var(--muted); font-size: 14px; }
-  .t0 { background: rgba(255,255,255,.06); } .t1 { background: var(--accent-wash); } .t2 { background: var(--ok-wash); }
+  .t0 { background: var(--hover); } .t1 { background: var(--wash); } .t2 { background: var(--ok-wash); }
   .meta { color: var(--muted); font-size: 12.5px; margin-top: 8px; min-height: 18px; }
   .err { color: var(--bad); }
 
   /* stats: one hairline-divided band */
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; margin-bottom: 16px; }
-  .stat { background: var(--surface); padding: 14px 16px; }
+  .stat { background: var(--elev); padding: 14px 16px; }
   .stat .label { color: var(--muted); font-size: 12.5px; }
   .stat .value { font-size: 24px; font-weight: 600; letter-spacing: -.02em; margin-top: 2px; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .stat .sub { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
@@ -79,16 +105,16 @@
   .run .rhead { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; font-size: 13px; } .run .rhead .p { flex: 1; min-width: 200px; }
   .run table { margin-top: 8px; } .run td, .run th { padding: 6px 10px 6px 0; font-size: 12.5px; }
   .tgt { font: 11.5px var(--mono); padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
-  .tgt.local { background: var(--ok-wash); color: var(--ok); } .tgt.cloud { background: rgba(255,255,255,.10); color: var(--ink); } .tgt.mock, .tgt.other { background: rgba(255,255,255,.05); color: var(--muted); }
-  .retry { color: #fbbf24; } .receipt { margin-top: 8px; font-size: 12.5px; color: var(--muted); } .receipt b { color: var(--ink); font-weight: 600; }
+  .tgt.local { background: var(--ok-wash); color: var(--ok); } .tgt.cloud { background: var(--wash); color: var(--ink); } .tgt.mock, .tgt.other { background: var(--hover); color: var(--muted); }
+  .retry { color: var(--warn); } .receipt { margin-top: 8px; font-size: 12.5px; color: var(--muted); } .receipt b { color: var(--ink); font-weight: 600; }
 
-  .banner { display: none; align-items: center; gap: 14px; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; }
+  .banner { display: none; align-items: center; gap: 14px; flex-wrap: wrap; background: var(--elev); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; }
   .banner span { flex: 1; min-width: 220px; } .banner b { font-weight: 600; }
 
-  dialog { color: var(--ink); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 14px; padding: 24px 26px; width: min(560px, calc(100vw - 32px)); box-shadow: 0 24px 60px rgba(0,0,0,.5); }
-  dialog::backdrop { background: rgba(0,0,0,.55); }
+  dialog { color: var(--ink); background: var(--elev); border: 1px solid var(--line-strong); border-radius: 14px; padding: 24px 26px; width: min(560px, calc(100vw - 32px)); box-shadow: var(--shadow-lg); }
+  dialog::backdrop { background: var(--scrim); }
   dialog h3 { font-size: 17px; font-weight: 600; letter-spacing: -.02em; margin-bottom: 4px; } dialog h3:focus { outline: none; }
-  .d { color: var(--muted); font-size: 12.5px; line-height: 1.45; margin-bottom: 14px; }
+  .d { color: var(--muted); font-size: 12.5px; line-height: 1.45; margin-bottom: 14px; } .d.tight { margin: 8px 0 0; }
   .presets { display: flex; gap: 16px; align-items: center; color: var(--muted); font-size: 13px; margin-bottom: 8px; flex-wrap: wrap; }
   /* settings rows: label left, control right, helper text below */
   .trow, .krow { display: flex; gap: 10px; align-items: center; padding: 12px 0; margin: 0; border-top: 1px solid var(--line); }
@@ -102,6 +128,7 @@
 
   /* live inspector */
   .opts { display: flex; gap: 8px 20px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  .opts #send { margin-left: auto; }
   .inject { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
   .inject .lbl { color: var(--muted); font-size: 12.5px; margin-right: 4px; }
   .inject button { height: 30px; padding: 0 11px; font-size: 12.5px; }
@@ -114,15 +141,15 @@
   .ph h2 { margin: 0; } .ph .sub { color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .split .out { margin-top: 0; }
   .out.json { font: 13px/1.6 var(--mono); }
-  .tag { display: inline-block; font: 500 11px var(--sans); letter-spacing: .02em; padding: 1px 6px; border-radius: 4px; background: var(--surface); border: 1px solid var(--line-strong); color: var(--muted); vertical-align: 1px; }
-  .tag.bad { color: var(--bad); border-color: rgba(248,113,113,.35); } .tag.okt { color: var(--ok); border-color: rgba(52,211,153,.35); }
+  .tag { display: inline-block; font: 500 11px var(--sans); letter-spacing: .02em; padding: 1px 6px; border-radius: 4px; background: var(--elev); border: 1px solid var(--line-strong); color: var(--muted); vertical-align: 1px; }
+  .tag.bad { color: var(--bad); border-color: var(--bad-line); } .tag.okt { color: var(--ok); border-color: var(--ok-line); }
 
   .lanes { margin-bottom: 14px; }
   .lane { display: grid; grid-template-columns: 124px 1fr; gap: 10px; align-items: center; margin-bottom: 6px; }
   .lane .pill { overflow: hidden; text-overflow: ellipsis; justify-self: start; max-width: 124px; }
-  .track { position: relative; height: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 3px; }
+  .track { position: relative; height: 14px; background: var(--elev); border: 1px solid var(--line); border-radius: 3px; }
   .seg { position: absolute; top: 0; bottom: 0; border-radius: 2px; min-width: 2px; }
-  .seg0 { background: #6b6b70; } .seg1 { background: #a8a8ad; } .seg2 { background: #ececec; }
+  .seg0 { background: var(--seg0); } .seg1 { background: var(--seg1); } .seg2 { background: var(--seg2); }
   .mark { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); }
   .mark.bad { background: var(--bad); width: 3px; }
   .axis { display: flex; justify-content: space-between; margin-left: 106px; color: var(--muted); font: 11.5px var(--mono); }
@@ -135,7 +162,7 @@
   .tlempty { color: var(--muted); }
 
   .cmp { display: grid; grid-template-columns: 150px 1fr 1fr; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
-  .cmp > div { background: var(--surface); padding: 9px 14px; font-variant-numeric: tabular-nums; }
+  .cmp > div { background: var(--elev); padding: 9px 14px; font-variant-numeric: tabular-nums; }
   .cmp .h { color: var(--muted); font-size: 12.5px; font-weight: 500; }
   .cmp .rowl { color: var(--muted); font-size: 12.5px; }
   .cmp .v { font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
@@ -153,7 +180,7 @@
 <div class="wrap">
   <header>
     <h1><span class="dot" id="dot"></span> Attic</h1>
-    <div class="right"><a href="/" class="hbtn" style="display:inline-flex;align-items:center;height:34px;padding:0 14px;border:1px solid var(--line-strong);border-radius:8px;color:var(--ink);text-decoration:none;font:500 13px var(--sans)">← Chat</a><div class="ladder" id="ladder">connecting…</div><button class="hbtn" id="settingsBtn" hidden>Settings</button></div>
+    <div class="right"><a href="/" class="hbtn">← Chat</a><div class="ladder" id="ladder">connecting…</div><button class="hbtn" id="settingsBtn" hidden>Settings</button></div>
   </header>
 
   <div class="banner" id="demoNote"><span><b>Public demo.</b> Prompts are capped and rate-limited. Don't paste anything private: prompts are sent to the model provider. Cost figures are estimates.</span></div>
@@ -230,7 +257,7 @@
   <p class="d" id="encNote" hidden>Secure key storage isn't available on this system, so keys can't be saved.</p>
   <div class="sec">Connect your app</div>
   <div class="snip" id="snip"></div>
-  <p class="d" style="margin:8px 0 0">Set your app's OpenAI <code>base_url</code> to this address. Keys stay on this Mac and are stored encrypted.</p>
+  <p class="d tight">Set your app's OpenAI <code>base_url</code> to this address. Keys stay on this Mac and are stored encrypted.</p>
   <div class="err" id="dlgErr"></div>
   <div class="actions"><button class="hbtn" id="cancel" type="button">Cancel</button><button id="save" type="button">Save &amp; restart</button></div>
 </dialog>

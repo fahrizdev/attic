@@ -120,9 +120,10 @@ Send `x-attic-mode: steps` (the chat does) and Attic plans the request into step
 
 ## Desktop app (macOS)
 
-- **Install:** download [Attic-mac-arm64.dmg](https://github.com/fahrizdev/attic/releases/latest/download/Attic-mac-arm64.dmg) from the latest GitHub release, open it and drag Attic into Applications.
-- `bun run app` runs it from source; `bun run app:smoke` is a headless check. `bun run dist` builds `release/Attic-mac-arm64.dmg` (the name the site's download link expects; attach it to a GitHub release under that exact name).
-- The DMG is **unsigned** and **Apple Silicon (arm64) only**; there is no Intel build. macOS blocks the first launch: right-click Attic in Applications → **Open**, or allow it under System Settings → Privacy & Security.
+- **Install:** download [Attic-mac.dmg](https://github.com/fahrizdev/attic/releases/latest/download/Attic-mac.dmg) from the latest GitHub release, open it and drag Attic into Applications. Or one line: `curl -fsSL https://raw.githubusercontent.com/fahrizdev/attic/main/install.sh | bash`. Full first-launch steps, including macOS Sequoia's **Open Anyway**: [MAC_INSTALL.md](MAC_INSTALL.md).
+- `bun run app` runs it from source; `bun run app:smoke` is a headless check.
+- **Release build:** `bun run dist` builds a universal (Apple Silicon + Intel), ad-hoc-signed `release/Attic-mac.dmg` and `release/Attic-mac.zip`; `bun run dist:verify` checks them. Pushing a `v*` tag runs `.github/workflows/release.yml`, which builds, verifies and attaches both files to a GitHub Release. Pre-release checks: [MAC_TEST_CHECKLIST.md](MAC_TEST_CHECKLIST.md).
+- The app is **not signed or notarized** (free beta, ad-hoc signature only), so macOS blocks the first launch; see MAC_INSTALL.md. Requires macOS 13+.
 - The app starts the proxy on `127.0.0.1`, port 3000 if free, otherwise a free port. Settings shows the `base_url` to use. Keys are encrypted with the macOS Keychain (`safeStorage`).
 
 ## Troubleshooting

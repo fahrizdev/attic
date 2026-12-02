@@ -48,6 +48,24 @@ describe("POST /api/test-connection", () => {
     const j = (await (await post({ provider: "groq", key: SECRET })).json()) as { ok: boolean; error: string };
     expect(j.ok).toBe(false);
     expect(j.error).toMatch(/rejected this key/);
+    expect((j as unknown as { code: string }).code).toBe("rejected");
+  });
+
+  test("each failure carries a code the setup screen can act on", async () => {
+    const cases: [unknown, string][] = [
+      [new ProviderError("http", "x", 429), "rate_limited"],
+      [new ProviderError("connection", "fetch failed"), "offline"],
+      [Object.assign(new Error("aborted"), { name: "AbortError" }), "timeout"],
+      [new Error("something odd"), "other"],
+    ];
+    for (const [err, code] of cases) {
+      const { post } = mk(async () => { throw err; });
+      const j = (await (await post({ provider: "groq", key: SECRET })).json()) as { ok: boolean; code: string };
+      expect(j.ok).toBe(false);
+      expect(j.code).toBe(code);
+    }
+    const { post } = mk(async () => {});
+    expect(((await (await post({ provider: "groq" })).json()) as { code: string }).code).toBe("empty");
   });
 
   test("missing key, unknown provider, bad JSON", async () => {

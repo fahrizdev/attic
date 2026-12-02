@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { normalizeOllamaHost as normalizeTs } from "./src/ollama.ts";
 const cfgMod = require("./app/config.cjs");
-const { sanitizeConfig, validateTiers, missingKeys, buildEnv, checkModels, commitSettings, normalizeOllamaHost, ollamaHostFromEnv, GROQ_MODELS_URL } = cfgMod;
+const { sanitizeConfig, freshConfig, validateTiers, missingKeys, buildEnv, checkModels, commitSettings, normalizeOllamaHost, ollamaHostFromEnv, GROQ_MODELS_URL } = cfgMod;
 
 const OPTS = { baseEnv: {}, decrypt: (b: string) => (b === "enc-good" ? "gsk_live" : null), port: 3999, dbPath: "/tmp/a.db", safe: false };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -199,5 +199,27 @@ describe("Ollama host chosen in guided setup", () => {
     expect(effectiveOllamaHost({ ollamaHost: "10.0.0.2" }, { OLLAMA_HOST: "a:1" })).toBe("http://10.0.0.2:11434");
     expect(effectiveOllamaHost({}, { OLLAMA_HOST: "a:1" })).toBe("http://a:1");
     expect(effectiveOllamaHost(null, {})).toBe("http://127.0.0.1:11434");
+  });
+});
+
+describe("dev reset: back to a first launch", () => {
+  test("freshConfig is exactly what a new install reads: nothing saved, not onboarded", () => {
+    expect(freshConfig()).toEqual({ tiers: [], keys: {}, onboarded: false });
+    expect(sanitizeConfig(freshConfig()).cfg).toEqual(freshConfig());
+    expect(freshConfig()).not.toBe(freshConfig()); // a new object each time, so callers can't share state
+  });
+  test("a fresh config starts keyless demo mode with no problems reported", () => {
+    const r = buildEnv(freshConfig(), OPTS);
+    expect(r.mode).toBe("default");
+    expect(r.problems).toEqual([]);
+    expect(r.env.GROQ_API_KEY).toBeUndefined();
+  });
+  test("the reset menu exists only for dev builds, and nothing in the page can call it", async () => {
+    const main = await Bun.file(new URL("./app/main.cjs", import.meta.url)).text();
+    const preload = await Bun.file(new URL("./app/preload.cjs", import.meta.url)).text();
+    expect(main).toContain('const DEV_TOOLS = !app.isPackaged || process.env.ATTIC_DEV === "1"');
+    expect(main).toContain("...(DEV_TOOLS ? [{ label: \"Developer\"");
+    expect(main).not.toContain('ipcMain.handle("attic:reset');
+    expect(preload.toLowerCase()).not.toContain("reset");
   });
 });

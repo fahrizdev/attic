@@ -215,6 +215,22 @@
   .get-main h2 { margin-top: 24px; font: 400 clamp(38px, 4.4vw, 60px)/1.04 var(--serif); letter-spacing: -.025em; max-width: 15ch; }
   .get-main .cta { margin-top: 30px; }
   .get-main .btn.line { background: rgba(255,255,255,.5); border-color: rgba(21,23,28,.25); }
+  .btn.lg { height: 58px; padding: 0 28px; font-size: 17.5px; border-radius: 12px; } .btn.lg svg { width: 19px; height: 19px; }
+  .term { margin-top: 22px; max-width: 560px; }
+  .term-l { display: block; font: 500 12px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: rgba(21,23,28,.7); margin-bottom: 8px; }
+  .term-box { display: flex; align-items: center; gap: 8px; height: 50px; padding: 0 6px 0 16px; border-radius: 10px; background: var(--ink); color: #e7e5df; }
+  .term-box code { all: unset; flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; scrollbar-width: none; font: 13.5px/50px var(--mono); }
+  .term-box code::before { content: "$ "; color: #7d808a; }
+  .term-copy { all: unset; box-sizing: border-box; cursor: pointer; flex: none; height: 38px; padding: 0 14px; border-radius: 7px; background: #2b2e36; color: #eceae4; font: 600 13.5px var(--sans); transition: background .15s; }
+  .term-copy:hover { background: #3a3e48; }
+  .gk { margin-top: 18px; max-width: 560px; border-top: 1px solid rgba(21,23,28,.2); border-bottom: 1px solid rgba(21,23,28,.2); }
+  .gk summary { padding: 14px 0; font-size: 15.5px; }
+  .gk summary::after { color: var(--ink); }
+  .gk-body { padding: 0 0 18px; font-size: 14.5px; line-height: 1.55; }
+  .gk-body ol { margin: 8px 0 0 20px; display: grid; gap: 4px; }
+  .gk-body p { padding: 0; color: var(--ink); font-size: 14.5px; }
+  .gk-body p + p, .gk-body ol + p { margin-top: 12px; }
+  .gk-body code { font: 500 .9em var(--mono); background: rgba(21,23,28,.08); padding: 1px 5px; border-radius: 4px; }
   .install { list-style: none; counter-reset: s; display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 40px; padding-top: 26px; border-top: 1px solid rgba(21,23,28,.2); font-size: 14.5px; line-height: 1.5; }
   .install li { counter-increment: s; }
   .install a, details p a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
@@ -288,11 +304,11 @@
 <main id="top">
   <div class="wrap hero">
     <div>
-      <span class="tag"><span class="dot lo"></span>Attic 0.1 · for Apple Silicon Macs</span>
+      <span class="tag"><span class="dot lo"></span>Attic 0.1 · for Apple Silicon and Intel Macs</span>
       <h1>Most AI requests are <span class="mk lo">easy</span>. You're paying for <span class="mk hi">hard ones</span>.</h1>
       <p class="lede">Attic splits each request into steps. Easy steps run on a local Ollama model for $0; hard steps, and any local step that falls short, go to Groq in the cloud. Every run ends with a cost receipt. You change one line of code.</p>
       <div class="cta">
-        <a class="btn ink" href="https://github.com/fahrizdev/attic/releases/latest/download/Attic-mac-arm64.dmg"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v10m-4-4 4 4 4-4M4 16.5h12"/></svg>Download for Mac</a>
+        <a class="btn ink" href="https://github.com/fahrizdev/attic/releases/latest/download/Attic-mac.dmg"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v10m-4-4 4 4 4-4M4 16.5h12"/></svg>Download for Mac</a>
         <a class="tlink" href="#how">See how it works</a>
       </div>
       <p class="caption"><span><span class="dot lo"></span>Ollama (local, $0)</span><span><span class="dot hi"></span>Groq (cloud)</span><span>Bring your own keys</span></p>
@@ -387,22 +403,38 @@
       <details><summary>What does it cost?</summary><p>There's no pricing yet. You pay your providers directly, with your own keys.</p></details>
       <details><summary>Does it work with streaming?</summary><p>Yes. It speaks the OpenAI streaming format. The stream continues on the next model without your client having to retry.</p></details>
       <details><summary>Does it support tool calling and agents?</summary><p>Not yet. Today Attic handles text chat completions, including streaming and JSON mode. Tool calling is the next thing on the list.</p></details>
-      <details><summary>What are the limits today?</summary><p>Text chat completions only (no tool calling or image input yet), Groq and Ollama as providers, and Apple Silicon Macs only. Attic catches failures like stalls, errors and invalid JSON, not wrong answers.</p></details>
-      <details><summary>How do I install it?</summary><p>Download the DMG, drag Attic into Applications, then right-click it and choose Open the first time (the build is unsigned). For a local model, install <a href="https://ollama.com/download" rel="noopener">Ollama</a> and run <code>ollama pull llama3.2</code>; for the cloud, create a <a href="https://console.groq.com/keys" rel="noopener">Groq API key</a>. The app checks both and runs a sample. Developers can also run the proxy from source with Bun.</p></details>
+      <details><summary>What are the limits today?</summary><p>Text chat completions only (no tool calling or image input yet), Groq and Ollama as providers, and Macs on macOS 13 or later (Apple Silicon or Intel). Attic catches failures like stalls, errors and invalid JSON, not wrong answers.</p></details>
+      <details><summary>How do I install it?</summary><p>Download the DMG, drag Attic into Applications, then allow it once in System Settings → Privacy &amp; Security → Open Anyway (the build is unsigned; <a href="#cant-open">details</a>). For a local model, install <a href="https://ollama.com/download" rel="noopener">Ollama</a> and run <code>ollama pull llama3.2</code>; for the cloud, create a <a href="https://console.groq.com/keys" rel="noopener">Groq API key</a>. The app checks both and runs a sample. Developers can also run the proxy from source with Bun.</p></details>
     </div>
   </div></section>
 
   <section class="get" id="download"><div class="wrap get-grid">
     <div class="get-main">
-      <span class="tag"><span class="dot" style="background:var(--ink)"></span>Attic 0.1 · unsigned DMG · Apple Silicon</span>
+      <span class="tag"><span class="dot" style="background:var(--ink)"></span>Attic 0.1 · unsigned DMG · Apple Silicon + Intel</span>
       <h2>Easy requests should cost almost nothing. With Attic, they do.</h2>
       <div class="cta">
-        <a class="btn ink" href="https://github.com/fahrizdev/attic/releases/latest/download/Attic-mac-arm64.dmg"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v10m-4-4 4 4 4-4M4 16.5h12"/></svg>Download for Mac</a>
-        <button class="btn line" id="copySetup" type="button">Copy the one-line setup</button>
+        <a class="btn ink lg" href="https://github.com/fahrizdev/attic/releases/latest/download/Attic-mac.dmg"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v10m-4-4 4 4 4-4M4 16.5h12"/></svg>Download for macOS</a>
       </div>
+      <div class="term">
+        <span class="term-l" id="term-l">Or install from Terminal</span>
+        <div class="term-box"><code id="installCmd" aria-labelledby="term-l">curl -fsSL https://attic-pi.vercel.app/install.sh | bash</code><button class="term-copy" type="button" data-copy="installCmd" aria-label="Copy install command">Copy</button></div>
+      </div>
+      <details class="gk" id="cant-open">
+        <summary>macOS says it can't open Attic?</summary>
+        <div class="gk-body">
+          <p>The build is unsigned, so on macOS Sequoia (15) and later Gatekeeper blocks the first launch. Right-click → Open no longer skips the warning. Allow it once:</p>
+          <ol>
+            <li>Try to open Attic, then click Done on the warning.</li>
+            <li>Open System Settings → Privacy &amp; Security.</li>
+            <li>Scroll to Security, find "Attic was blocked", and click Open Anyway.</li>
+            <li>Confirm with your password, then click Open.</li>
+          </ol>
+          <p>Or run this in Terminal, then open Attic as usual: <code>xattr -cr /Applications/Attic.app</code></p>
+        </div>
+      </details>
       <ol class="install">
         <li>Open the DMG and drag Attic into Applications.</li>
-        <li>First launch: right-click Attic and choose Open. The build is unsigned, so macOS asks once.</li>
+        <li>First launch: the build is unsigned, so macOS blocks it once. <a href="#cant-open">Allow it in Privacy &amp; Security</a>.</li>
         <li>Add a model: install <a href="https://ollama.com/download" rel="noopener">Ollama</a> and run <code>ollama pull llama3.2</code>, create a <a href="https://console.groq.com/keys" rel="noopener">Groq API key</a>, or both. Attic checks them and runs a sample.</li>
       </ol>
     </div>
@@ -416,7 +448,7 @@
         <button class="btn ink" id="wl-btn" type="submit">Notify me</button>
       </form>
       <p class="wl-msg" id="wl-msg" role="status" aria-live="polite">We'll only use this for release emails.</p>
-      <p class="dev">Port 3000 is the default; Settings shows yours. Your client uses <code>http://127.0.0.1:3000/v1</code>.</p>
+      <div class="dev">Port 3000 is the default; Settings shows yours. Your client uses <code>http://127.0.0.1:3000/v1</code>.<br /><button class="btn line sm" id="copySetup" type="button">Copy the one-line setup</button></div>
     </div>
   </div></section>
 </main>
@@ -463,6 +495,18 @@
     try { await navigator.clipboard.writeText('base_url="http://127.0.0.1:3000/v1"'); b.textContent = "Copied"; } catch { b.textContent = "Press Cmd+C"; }
     setTimeout(() => (b.textContent = label), 1600);
   });
+
+  // copy-to-clipboard for the Terminal install command; falls back to selecting the text
+  document.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", async () => {
+    const src = $(b.dataset.copy), label = b.textContent;
+    try { await navigator.clipboard.writeText(src.textContent.trim()); b.textContent = "Copied"; }
+    catch { const r = document.createRange(); r.selectNodeContents(src); const s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = "Press Cmd+C"; }
+    setTimeout(() => (b.textContent = label), 1600);
+  }));
+
+  // links to #cant-open expand the troubleshooting section
+  const gk = $("cant-open");
+  document.querySelectorAll('a[href="#cant-open"]').forEach((a) => a.addEventListener("click", () => { gk.open = true; }));
 
   // nav border once the page scrolls
   const bar = $("top-bar"), onScroll = () => bar.classList.toggle("scrolled", scrollY > 8);

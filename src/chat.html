@@ -6,27 +6,42 @@
 <meta name="color-scheme" content="dark" />
 <title>Attic</title>
 <style>
+  /* <tokens> Shared theme tokens: this block is identical in chat.html and dashboard.html (ui.test.ts enforces it).
+     Raw colors live ONLY here; everything else uses var(--token). */
   :root {
-    --bg: #191919; --side: #141414; --elev: #242424; --pill: #2b2b2b; --hover: rgba(255,255,255,.06);
-    --line: rgba(255,255,255,.08); --line-strong: rgba(255,255,255,.14);
-    --ink: #ececec; --muted: #8e8e93;
-    --accent: #34d399; /* the one accent: savings percentages and local-model dots only */
-    --bad: #f87171;
-    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", sans-serif;
-    --mono: "SF Mono", ui-monospace, monospace;
+    color-scheme: dark;
+    /* surfaces */
+    --bg: #191919; --side: #141414; --elev: #242424; --pill: #2b2b2b; --pill-strong: #3a3a3c; --code-bg: #111111;
+    /* text */
+    --ink: #ececec; --ink-soft: #d0d0d4; --muted: #8e8e93; --on-ink: #141414; --white: #ffffff;
+    /* hairlines, washes, focus (white alpha) */
+    --line: rgba(255,255,255,.08); --line-strong: rgba(255,255,255,.16); --line-focus: rgba(255,255,255,.5);
+    --hover: rgba(255,255,255,.06); --wash: rgba(255,255,255,.1); --wash-strong: rgba(255,255,255,.15); --selection: rgba(255,255,255,.25);
+    /* status: ok = local / savings, bad = failure, warn = retry */
+    --accent: #ececec;
+    --ok: #34d399; --ok-wash: rgba(52,211,153,.12); --ok-line: rgba(52,211,153,.35); --ok-ring: rgba(52,211,153,.55);
+    --bad: #f87171; --bad-line: rgba(248,113,113,.35); --warn: #fbbf24;
+    /* overlays */
+    --scrim: rgba(0,0,0,.55); --glass: rgba(36,36,36,.92); --bg-clear: rgba(25,25,25,0);
+    --shadow-sm: 0 6px 24px rgba(0,0,0,.35); --shadow-md: 0 10px 32px rgba(0,0,0,.5); --shadow-lg: 0 24px 64px rgba(0,0,0,.5);
+    /* timeline bars */
+    --seg0: #76767b; --seg1: #a8a8ad; --seg2: #ececec;
     /* one hue per model, in order of first appearance: [ink, tint]. None are green: emerald is reserved. */
     --m0: #b4b4b8; --m0w: rgba(255,255,255,.07);
     --m1: #8ab4ff; --m1w: rgba(138,180,255,.11);
     --m2: #e8b872; --m2w: rgba(232,184,114,.11);
     --m3: #c4a3f5; --m3w: rgba(196,163,245,.11);
     --m4: #f09aa8; --m4w: rgba(240,154,168,.11);
+    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", sans-serif;
+    --mono: "SF Mono", ui-monospace, monospace;
   }
+  /* </tokens> */
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   html, body { height: 100%; }
   body { margin: 0; background: var(--bg); color: var(--ink); font: 400 15px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
-  ::selection { background: rgba(255,255,255,.25); color: #fff; }
-  :focus-visible { outline: 2px solid rgba(255,255,255,.4); outline-offset: 2px; border-radius: 6px; }
+  ::selection { background: var(--selection); color: var(--white); }
+  :focus-visible { outline: 2px solid var(--line-focus); outline-offset: 2px; border-radius: 6px; }
   button { font: 500 13px var(--sans); }
   .mono { font-family: var(--mono); }
 
@@ -36,19 +51,22 @@
   .tr { gap: 12px; }
   .ibtn { width: 30px; height: 30px; border: 0; background: none; color: var(--muted); border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
   .ibtn:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
+  .ibtn:active:not(:disabled) { background: var(--wash); }
   .ibtn:disabled { opacity: .35; cursor: default; }
   .ibtn svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-  .dot { width: 7px; height: 7px; border-radius: 50%; background: #d0d0d4; } .dot.off { background: var(--bad); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-soft); } .dot.off { background: var(--bad); }
   .ghost { height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line-strong); background: transparent; color: var(--ink); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
-  .ghost:hover { background: var(--hover); }
+  .ghost:hover:not(:disabled) { background: var(--hover); }
+  .ghost:active:not(:disabled) { background: var(--wash); }
   .ghost:disabled { opacity: .5; cursor: default; }
 
-  .shell { flex: 1; display: flex; min-height: 0; }
+  .shell { flex: 1; display: flex; min-height: 0; position: relative; }
   #sidebar { flex: none; width: 240px; background: var(--side); border-right: 1px solid var(--line); overflow: hidden; transition: width .22s ease; }
   .sbin { width: 240px; height: 100%; display: flex; flex-direction: column; padding: 8px; }
   body.sb-closed #sidebar { width: 0; border-right-width: 0; visibility: hidden; transition: width .22s ease, visibility 0s linear .22s; }
   .sbbtn { display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: 400 13px var(--sans); text-align: left; text-decoration: none; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sbbtn:hover:not(:disabled), .sbbtn.on { background: var(--hover); }
+  .sbbtn:active:not(:disabled) { background: var(--wash); }
   .sbbtn:disabled { opacity: .4; cursor: default; }
   .sbh { font-size: 11px; color: var(--muted); padding: 16px 10px 6px; }
   .sbnone { font-size: 12.5px; color: var(--muted); padding: 4px 10px; }
@@ -57,7 +75,7 @@
   .sbfoot .sbbtn { color: var(--muted); } .sbfoot .sbbtn:hover { color: var(--ink); }
 
   main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
-  main.is-empty { justify-content: center; overflow-y: auto; }
+  main.is-empty { justify-content: safe center; overflow-y: auto; }
   #scroll { flex: 1; overflow-y: auto; scroll-behavior: auto; }
   main.is-empty #scroll { flex: none; overflow: visible; }
   .thread { min-width: 0; max-width: 720px; margin: 0 auto; padding: 12px 20px 28px; }
@@ -74,9 +92,9 @@
   .sg { border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
   .sg.m0 { background: var(--m0w); } .sg.m1 { background: var(--m1w); } .sg.m2 { background: var(--m2w); } .sg.m3 { background: var(--m3w); } .sg.m4 { background: var(--m4w); }
   .sg .badge { margin-right: 6px; }
-  .body code { font: 13px var(--mono); background: rgba(255,255,255,.08); padding: 1px 5px; border-radius: 4px; }
+  .body code { font: 13px var(--mono); background: var(--wash); padding: 1px 5px; border-radius: 4px; }
   .body pre code { background: none; padding: 0; font-size: inherit; }
-  .body a { color: var(--ink); text-decoration-color: rgba(255,255,255,.35); text-underline-offset: 2px; }
+  .body a { color: var(--ink); text-decoration-color: var(--line-focus); text-underline-offset: 2px; }
   .body a:hover { text-decoration-color: var(--ink); }
   .body strong { font-weight: 600; }
   .md-h { margin: 18px 0 8px; font-weight: 600; letter-spacing: -.015em; line-height: 1.3; }
@@ -92,13 +110,14 @@
   .body th, .body td { border: 1px solid var(--line); padding: 6px 10px; vertical-align: top; text-align: left; }
   .body th { background: var(--hover); font-weight: 600; }
   .codewrap { position: relative; margin: 0 0 10px; }
-  .codewrap pre { margin: 0; background: #111; border: 1px solid var(--line); color: #e6e6e6; border-radius: 10px; padding: 30px 14px 12px; overflow-x: auto; font: 13px/1.6 var(--mono); white-space: pre; }
+  .codewrap pre { margin: 0; background: var(--code-bg); border: 1px solid var(--line-strong); color: var(--ink); border-radius: 10px; padding: 30px 14px 12px; overflow-x: auto; font: 13px/1.6 var(--mono); white-space: pre; }
   .codewrap pre .sg { background: none; }
-  .codewrap .badge { background: rgba(255,255,255,.1); color: #cfcfd4; }
+  .codewrap .badge { background: var(--wash); color: var(--ink-soft); }
   .codetools { position: absolute; top: 0; left: 0; right: 0; height: 28px; display: flex; align-items: center; justify-content: space-between; padding: 0 8px 0 14px; pointer-events: none; }
   .codetools .lang { font: 11.5px var(--mono); color: var(--muted); }
   .codecopy { pointer-events: auto; margin-left: auto; background: none; border: 0; color: var(--muted); font: 500 11.5px var(--sans); cursor: pointer; padding: 2px 6px; border-radius: 4px; }
-  .codecopy:hover { color: #fff; background: rgba(255,255,255,.1); }
+  .codecopy:hover { color: var(--white); background: var(--wash); }
+  .codecopy:disabled { opacity: .4; cursor: default; }
   .cursor::after { content: ""; display: inline-block; width: 7px; height: 14px; margin-left: 2px; background: var(--ink); vertical-align: -2px; animation: blink 1s steps(2) infinite; }
   @keyframes blink { 50% { opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { .cursor::after { animation: none; } .rdetail, #sidebar, .chev { transition: none !important; } }
@@ -111,7 +130,7 @@
   .trace { margin: 4px 0 8px; border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; font-size: 12.5px; display: grid; gap: 4px; }
   .trace .tr { display: flex; gap: 6px 10px; align-items: center; flex-wrap: wrap; color: var(--muted); }
   .trace .tr .ti { color: var(--ink); font-weight: 500; }
-  .trace .tr.run .ti::after { content: " …"; } .trace .tr.wait { opacity: .55; }
+  .trace .tr.run .ti::after { content: " …"; } .trace .tr.wait .ti { color: var(--muted); font-weight: 400; }
   .trace .tr .num { font: 12px var(--mono); font-variant-numeric: tabular-nums; }
 
   /* receipt bar: one quiet line under each answer, expands to the per-step breakdown */
@@ -121,7 +140,7 @@
   button.rbar:hover { background: var(--hover); color: var(--ink); }
   .rbar.static { cursor: default; }
   .rbar .sep { opacity: .5; }
-  .sv { color: var(--accent); font-weight: 500; } .sv.none { color: var(--muted); font-weight: 400; }
+  .sv { color: var(--ok); font-weight: 500; } .sv.none { color: var(--muted); font-weight: 400; }
   .chev { display: inline-block; transition: transform .2s ease; line-height: 1; }
   .rbar[aria-expanded="true"] .chev { transform: rotate(180deg); }
   .rdetail { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .25s ease; }
@@ -140,7 +159,7 @@
   .total { position: relative; font-size: 12.5px; color: var(--muted); }
   .total > button { background: none; border: 0; border-radius: 8px; height: 28px; padding: 0 10px; color: var(--muted); cursor: pointer; font: 400 12px var(--mono); }
   .total > button:hover { background: var(--hover); color: var(--ink); }
-  .pop { position: absolute; right: 0; top: 36px; z-index: 5; width: min(340px, 88vw); background: var(--elev); border: 1px solid var(--line-strong); border-radius: 12px; padding: 12px 14px; box-shadow: 0 10px 32px rgba(0,0,0,.5); color: var(--ink); font-size: 12.5px; line-height: 1.5; text-align: left; }
+  .pop { position: absolute; right: 0; top: 36px; z-index: 5; width: min(340px, 88vw); background: var(--elev); border: 1px solid var(--line-strong); border-radius: 12px; padding: 12px 14px; box-shadow: var(--shadow-md); color: var(--ink); font-size: 12.5px; line-height: 1.5; text-align: left; }
   .pop p { margin: 0 0 8px; } .pop p:last-child { margin: 0; } .pop .m { color: var(--muted); }
 
   .empty { text-align: center; padding: 0 0 22px; }
@@ -150,32 +169,86 @@
   .chips { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; }
   .chip { text-align: left; border: 0; background: none; border-radius: 12px; padding: 8px 14px; font: 400 13px var(--sans); color: var(--muted); cursor: pointer; }
   .chip:hover { background: var(--hover); color: var(--ink); }
-  .onb { width: min(520px, 100%); margin: 20px auto 0; text-align: left; border: 1px solid var(--line); border-radius: 16px; padding: 16px; background: var(--elev); }
-  .onb h2 { font-size: 14px; font-weight: 600; margin: 0 0 4px; }
-  .onb p { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
-  .onb .row { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
-  .onb select, .onb input { height: 32px; border: 1px solid var(--line-strong); border-radius: 8px; padding: 0 10px; font: inherit; font-size: 13.5px; background: var(--bg); color: var(--ink); }
-  .onb input { flex: 1; min-width: 180px; }
-  .onb .status { font-size: 12.5px; min-height: 20px; margin-top: 8px; color: var(--muted); }
-  .onb .status.ok { color: var(--ink); } .onb .status.bad { color: var(--bad); }
-  .onb .steps { list-style: none; display: flex; gap: 6px; padding: 0; margin: 4px 0 12px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
-  .onb .steps li { border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; }
-  .onb .steps li.on { color: var(--ink); border-color: var(--line-strong); font-weight: 600; }
-  .onb .steps li.done { color: var(--ink); }
-  .onb .fld { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 180px; font-size: 12px; color: var(--muted); }
-  .onb .fld input { width: 100%; }
-  .onb .status { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
-  .onb .status .fix { color: var(--ink); }
-  .onb .checks { margin: 0 0 10px; padding-left: 18px; font-size: 13px; color: var(--muted); }
-  .onb .checks li.ok { color: var(--ink); }
-  .onb .snip { font: 12px/1.5 var(--mono, ui-monospace, monospace); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; white-space: pre-wrap; word-break: break-all; margin: 0 0 10px; user-select: all; }
+  .chip:disabled { opacity: .4; cursor: default; }
+  /* ---------- first-run welcome: follows the marketing site (paper, ink, serif headline, amber + blue) ---------- */
+  body.booting .app { visibility: hidden; }
+  /* <welcome-palette> the marketing site's colors, used only inside #welcome */
+  #welcome {
+    --paper: #f5f2eb; --card: #fffefb; --ink: #15171c; --ink-2: #4b4e57; --ink-3: #8a8b91; --line: #e6e1d6; --line-2: #d2ccbf;
+    --local: #eea52a; --local-soft: #fcecc9; --cloud: #3047d6; --bad: #c8442c; --ok: #2c7a4b;
+    --field: #fff; --ink-hover: #2b2e36; --snip-bg: #ece7db;
+    --card-shadow: 0 40px 70px -48px rgba(21,23,28,.32), 0 2px 0 rgba(21,23,28,.03);
+  }
+  /* </welcome-palette> */
+  #welcome {
+    --serif: "Iowan Old Style", "Hoefler Text", Palatino, Georgia, ui-serif, serif;
+    --wsans: "Hanken Grotesk", -apple-system, BlinkMacSystemFont, "SF Pro Text", Helvetica, Arial, sans-serif;
+    --wmono: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, monospace;
+    position: fixed; inset: 0; z-index: 90; overflow-y: auto; background: var(--paper); color: var(--ink); color-scheme: light;
+    font: 400 16px/1.6 var(--wsans); animation: wlIn .4s ease both;
+  }
+  @keyframes wlIn { from { opacity: 0; } to { opacity: 1; } }
+  #welcome ::selection { background: var(--local-soft); color: var(--ink); }
+  #welcome :focus-visible { outline: 2px solid var(--cloud); outline-offset: 3px; border-radius: 6px; }
+  #welcome .wl-drag { position: fixed; top: 0; left: 0; right: 0; height: 44px; -webkit-app-region: drag; }
+  #welcome .wl-in { max-width: 540px; min-height: 100%; margin: 0 auto; padding: 64px 28px 40px; display: flex; flex-direction: column; justify-content: center; }
+  .wl-brand { display: flex; align-items: center; gap: 10px; font: 600 19px/1 var(--wsans); letter-spacing: -.02em; }
+  .wl-brand svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .wl-tag { display: inline-flex; align-items: center; gap: 9px; align-self: flex-start; margin-top: 30px; padding: 6px 13px 6px 10px; border: 1px solid var(--line-2); border-radius: 999px; background: var(--card); font: 500 13px var(--wmono); color: var(--ink-2); }
+  .wl-tag i, .wl-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--local); flex: none; }
+  #welcome h1 { margin: 22px 0 0; font: 400 clamp(36px, 6.2vw, 50px)/1.04 var(--serif); letter-spacing: -.025em; text-wrap: balance; }
+  #welcome .mk { padding: 0 .08em; border-radius: .12em; background: linear-gradient(transparent 58%, var(--local-soft) 58%, var(--local-soft) 92%, transparent 92%); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  .wl-lede { margin: 18px 0 0; max-width: 470px; font-size: 17px; line-height: 1.6; color: var(--ink-2); text-wrap: pretty; }
+  .wl-card { margin-top: 30px; padding: 20px; background: var(--card); border: 1px solid var(--line-2); border-radius: 16px; box-shadow: var(--card-shadow); }
+  .wl-lab { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font: 500 12.5px var(--wmono); color: var(--ink-2); }
+  .wl-lab a { color: var(--ink); text-decoration: none; font-weight: 600; font-family: var(--wsans); font-size: 13.5px; border-bottom: 1.5px solid var(--line-2); padding-bottom: 1px; }
+  .wl-lab a:hover { border-color: var(--ink); }
+  .wl-field { position: relative; margin-top: 10px; }
+  .wl-field input { display: block; width: 100%; height: 50px; padding: 0 64px 0 14px; background: var(--field); color: var(--ink); border: 1px solid var(--line-2); border-radius: 10px; font: 500 15px var(--wmono); letter-spacing: .01em; }
+  .wl-field input::placeholder { color: var(--ink-3); }
+  .wl-field input:disabled { opacity: .55; }
+  .wl-field.bad input { border-color: var(--bad); }
+  .wl-eye { position: absolute; top: 6px; right: 6px; height: 38px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--ink-3); font: 600 12.5px var(--wmono); cursor: pointer; }
+  .wl-eye:hover { color: var(--ink); background: var(--paper); }
+  .wl-go { position: relative; overflow: hidden; display: block; width: 100%; height: 50px; margin-top: 12px; border: 0; border-radius: 10px; background: var(--ink); color: var(--paper); font: 600 16px/1 var(--wsans); cursor: pointer; transition: background .15s, transform .15s; }
+  .wl-go:hover:not(:disabled) { background: var(--ink-hover); }
+  .wl-go:active:not(:disabled) { transform: translateY(1px); }
+  .wl-go:disabled { opacity: .6; cursor: progress; }
+  .wl-go.busy::after { content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: 40%; background: var(--local); animation: wlBar 1.1s ease-in-out infinite; }
+  @keyframes wlBar { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+  .wl-st { margin-top: 12px; min-height: 22px; display: flex; flex-direction: column; gap: 2px; font-size: 14.5px; }
+  .wl-st:empty { margin-top: 0; min-height: 0; }
+  .wl-st .m { display: flex; align-items: baseline; gap: 9px; font-weight: 600; color: var(--ink); }
+  .wl-st .m i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); transform: translateY(-1px); }
+  .wl-st.bad .m i { background: var(--bad); } .wl-st.ok .m i { background: var(--ok); }
+  .wl-st .fix { padding-left: 17px; color: var(--ink-2); text-wrap: pretty; }
+  .wl-prog { list-style: none; margin: 14px 0 0; padding: 14px 0 0; border-top: 1px solid var(--line); display: grid; gap: 6px; font: 500 13px var(--wmono); color: var(--ink-3); }
+  .wl-prog[hidden] { display: none; }
+  .wl-prog li { display: flex; gap: 10px; } .wl-prog b { width: 12px; font-weight: 500; flex: none; }
+  .wl-prog li.run { color: var(--ink); } .wl-prog li.ok { color: var(--ok); }
+  .wl-alt { display: grid; gap: 16px; margin-top: 24px; justify-items: start; }
+  .wl-alt:empty { display: none; }
+  .wl-ol { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border: 1px dashed var(--line-2); border-radius: 12px; font-size: 14.5px; line-height: 1.45; color: var(--ink-2); }
+  .wl-sec { flex: none; height: 38px; padding: 0 14px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--card); color: var(--ink); font: 600 14px/1 var(--wsans); cursor: pointer; transition: border-color .15s; }
+  .wl-sec:hover:not(:disabled) { border-color: var(--ink-3); } .wl-sec:disabled { opacity: .6; cursor: progress; }
+  .wl-link { padding: 0 0 2px; border: 0; border-bottom: 1.5px solid var(--line-2); background: none; color: var(--ink-2); font: 500 14.5px/1.3 var(--wsans); cursor: pointer; }
+  .wl-link:hover { color: var(--ink); border-color: var(--ink); }
+  .wl-fine { margin: 22px 0 0; font-size: 13px; color: var(--ink-3); text-wrap: pretty; }
+  .wl-p { margin: 10px 0 0; font-size: 14.5px; color: var(--ink-2); }
+  .wl-snip { margin: 12px 0 0; padding: 12px 14px; background: var(--snip-bg); border-radius: 10px; font: 13px/1.6 var(--wmono); color: var(--ink); white-space: pre-wrap; word-break: break-all; user-select: all; }
+  .wl-row { margin-top: 14px; }
+  @media (prefers-reduced-motion: reduce) { #welcome, .wl-go, .wl-go.busy::after { animation: none !important; transition: none !important; } }
+
+  .demobadge { height: 26px; padding: 0 11px; border: 1px solid var(--line-strong); border-radius: 999px; background: none; color: var(--muted); font: 500 12px var(--sans); cursor: pointer; }
+  .demobadge:hover { color: var(--ink); background: var(--hover); }
+  .ferr { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 
   .cwrap { flex: none; position: relative; padding: 0 20px 16px; }
-  .cwrap::before { content: ""; position: absolute; left: 0; right: 0; top: -28px; height: 28px; background: linear-gradient(to bottom, rgba(25,25,25,0), var(--bg)); pointer-events: none; }
+  .cwrap::before { content: ""; position: absolute; left: 0; right: 0; top: -28px; height: 28px; background: linear-gradient(to bottom, var(--bg-clear), var(--bg)); pointer-events: none; }
   main.is-empty .cwrap { padding-bottom: 0; } main.is-empty .cwrap::before { display: none; }
   .cin { max-width: 720px; margin: 0 auto; }
-  form { background: var(--elev); border: 1px solid rgba(255,255,255,.09); border-radius: 20px; padding: 14px 14px 10px 18px; }
-  form:focus-within { border-color: rgba(255,255,255,.18); }
+  form { background: var(--elev); border: 1px solid var(--line-strong); border-radius: 20px; transition: border-color .15s ease; padding: 14px 14px 10px 18px; }
+  form:focus-within { border-color: var(--line-focus); }
   textarea { display: block; width: 100%; font: 15px/1.5 var(--sans); color: var(--ink); background: none; border: 0; outline: 0; padding: 0; resize: none; max-height: 200px; min-height: 24px; }
   textarea::placeholder { color: var(--muted); }
   .cbar { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 8px; }
@@ -183,16 +256,17 @@
   .rpill:hover { background: var(--hover); color: var(--ink); }
   .rpill #routeTxt { overflow: hidden; text-overflow: ellipsis; }
   .rpill .chev { font-family: var(--sans); }
-  .ldot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-right: 5px; vertical-align: 1px; }
-  #send { flex: none; width: 30px; height: 30px; border-radius: 50%; border: 0; background: #3a3a3c; color: #8e8e93; cursor: pointer; font: 500 16px/1 var(--sans); padding: 0; display: inline-flex; align-items: center; justify-content: center; }
-  #send.ready, #send.stop { background: #fff; color: #191919; }
-  #send.ready:hover, #send.stop:hover { background: #e4e4e4; }
-  .hint { margin: 8px 0 0; text-align: center; font-size: 11.5px; color: var(--muted); opacity: .8; }
+  .ldot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--ok); margin-right: 5px; vertical-align: 1px; }
+  #send { flex: none; width: 30px; height: 30px; border-radius: 50%; border: 0; background: var(--pill-strong); color: var(--muted); cursor: default; font: 500 16px/1 var(--sans); padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+  #send.ready, #send.stop { background: var(--ink); color: var(--on-ink); cursor: pointer; }
+  #send.ready:hover, #send.stop:hover { background: var(--white); }
+  .hint { margin: 8px 0 0; text-align: center; font-size: 11.5px; color: var(--muted); }
   main.is-empty .hint { display: none; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   /* desktop app window: room for the traffic lights; the top bar drags the window */
   body.electron header.top { padding-left: 84px; -webkit-app-region: drag; }
   body.electron header.top a, body.electron header.top button, body.electron header.top input, body.electron header.top select { -webkit-app-region: no-drag; }
+  @media (max-width: 640px) { #sidebar { position: absolute; z-index: 20; top: 0; bottom: 0; left: 0; box-shadow: var(--shadow-md); } }
   @media (max-width: 560px) { .thread { padding: 8px 12px 8px; } .cwrap { padding: 0 12px 12px; } }
 
   /* ---------- guided demo ---------- */
@@ -202,38 +276,38 @@
   .demo-on #prompt { caret-color: transparent; }
   .demo-on #send.dpress { transform: scale(.88); }
   .demo-on #form, .demo-on #route, .demo-on .rcpt, .demo-on .rbar, .demo-on .dstep { transition: box-shadow .3s ease; }
-  .dspot { box-shadow: 0 0 0 1.5px rgba(52,211,153,.55), 0 0 24px rgba(52,211,153,.12) !important; }
+  .dspot { box-shadow: 0 0 0 1.5px var(--ok-ring), 0 0 24px var(--ok-wash) !important; }
   .rcpt.dspot { border-radius: 12px; }
   .rbar.dspot { border-radius: 8px; }
   .dstep { display: inline-flex; align-items: center; gap: 8px; margin: 2px 0 6px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--elev); font: 500 12px/1.5 var(--mono); color: var(--ink); }
   .dstep .ldot { flex: none; }
   #thread.dfade { opacity: 0; } #thread { transition: opacity .4s ease; }
   #dpill, #dcap, #dend { -webkit-app-region: no-drag; }
-  #dpill { position: fixed; z-index: 80; top: 9px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 6px 0 14px; border-radius: 999px; background: rgba(36,36,36,.92); border: 1px solid var(--line-strong); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); overflow: hidden; white-space: nowrap; box-shadow: 0 6px 24px rgba(0,0,0,.35); }
-  #dpill .dbar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: rgba(255,255,255,.08); }
-  #dpill .dbar i { display: block; height: 100%; width: 0; background: var(--accent); }
+  #dpill { position: fixed; z-index: 80; top: 9px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 6px 0 14px; border-radius: 999px; background: var(--glass); border: 1px solid var(--line-strong); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); overflow: hidden; white-space: nowrap; box-shadow: var(--shadow-sm); }
+  #dpill .dbar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--line); }
+  #dpill .dbar i { display: block; height: 100%; width: 0; background: var(--ok); }
   #dtime { font: 500 12px var(--mono); font-variant-numeric: tabular-nums; color: var(--muted); }
   #dpill button { height: 24px; padding: 0 10px; border: 0; border-radius: 999px; background: var(--hover); color: var(--ink); font: 500 12px var(--sans); cursor: pointer; }
-  #dpill button:hover { background: rgba(255,255,255,.12); }
-  #dcap { position: fixed; z-index: 75; top: 54px; left: 50%; transform: translateX(-50%); max-width: min(560px, calc(100vw - 32px)); padding: 9px 18px; border-radius: 14px; background: rgba(36,36,36,.94); border: 1px solid var(--line-strong); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); color: var(--ink); font: 500 13.5px/1.45 var(--sans); text-align: center; opacity: 0; transition: opacity .3s ease; pointer-events: none; box-shadow: 0 8px 28px rgba(0,0,0,.35); }
+  #dpill button:hover { background: var(--wash); }
+  #dcap { position: fixed; z-index: 75; top: 54px; left: 50%; transform: translateX(-50%); max-width: min(560px, calc(100vw - 32px)); padding: 9px 18px; border-radius: 14px; background: var(--glass); border: 1px solid var(--line-strong); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); color: var(--ink); font: 500 13.5px/1.45 var(--sans); text-align: center; opacity: 0; transition: opacity .3s ease; pointer-events: none; box-shadow: var(--shadow-sm); }
   #dcap.on { opacity: 1; animation: dcapIn .35s ease; }
   @keyframes dcapIn { from { opacity: 0; margin-top: 4px; } to { opacity: 1; margin-top: 0; } }
-  #dend { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(0,0,0,.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); opacity: 0; pointer-events: none; transition: opacity .5s ease; }
+  #dend { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--scrim); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); opacity: 0; pointer-events: none; transition: opacity .5s ease; }
   #dend.on { opacity: 1; pointer-events: auto; }
-  #dend .dcard { width: 100%; max-width: 400px; padding: 32px 28px 22px; background: var(--elev); border: 1px solid rgba(255,255,255,.1); border-radius: 20px; text-align: center; box-shadow: 0 24px 64px rgba(0,0,0,.5); }
+  #dend .dcard { width: 100%; max-width: 400px; padding: 32px 28px 22px; background: var(--elev); border: 1px solid var(--line-strong); border-radius: 20px; text-align: center; box-shadow: var(--shadow-lg); }
   #dend h2 { margin: 0 0 8px; font: 600 22px/1.25 var(--sans); letter-spacing: -.01em; }
   #dend p { margin: 0 0 22px; color: var(--muted); font-size: 14px; line-height: 1.5; }
   #dend .dact { display: grid; gap: 8px; }
   #dend button { height: 40px; border-radius: 12px; border: 1px solid var(--line-strong); background: transparent; color: var(--ink); font: 500 14px var(--sans); cursor: pointer; }
   #dend button:hover { background: var(--hover); }
-  #dend button.pri { background: var(--ink); color: #141414; border-color: transparent; }
-  #dend button.pri:hover { background: #fff; }
+  #dend button.pri { background: var(--ink); color: var(--on-ink); border-color: transparent; }
+  #dend button.pri:hover { background: var(--white); }
   #dend button.lnk { height: 30px; border: 0; color: var(--muted); font-size: 12.5px; }
   #dend button.lnk:hover { color: var(--ink); background: none; }
   @media (prefers-reduced-motion: reduce) { .demo-on *, #dcap, #dend, #thread { transition: none !important; animation: none !important; } }
 </style>
 </head>
-<body>
+<body class="booting">
 <div class="app">
   <header class="top">
     <div class="tl">
@@ -242,6 +316,7 @@
     </div>
     <div class="tr">
       <div class="total" id="total" hidden><button type="button" id="totalBtn" aria-expanded="false" aria-controls="pop"></button><div class="pop" id="pop" hidden></div></div>
+      <button class="demobadge" id="demoBadge" type="button" hidden title="Answers are simulated until you add a key">Demo mode · add a key</button>
       <span class="dot off" id="dot" title="Connecting"></span>
     </div>
   </header>
@@ -621,6 +696,12 @@ function renderMsg(m, i) {
     if (m.live || m.error) {
       const st = el("div", "status" + (m.error ? " err" : "")); st.dataset.role = "status"; box.append(st);
       st.textContent = m.error ? m.error : (m.status || "Thinking…");
+      if (m.error && m.first && !m.live && i === convo.length - 1) { // the first message of a fresh install failed: a way out, not a dead end
+        const act = el("div", "ferr");
+        const again = el("button", "ghost", "Try again"); again.type = "button"; again.onclick = retryFirst;
+        const fix = el("button", "ghost", "Fix my key"); fix.type = "button"; fix.onclick = () => fixKeyFromChat(m.error);
+        act.append(again, fix); box.append(act);
+      }
     }
     if (!m.live) box.append(receiptBar(m, i));
   }
@@ -722,17 +803,34 @@ function renderTotal() {
   );
 }
 // ---------- first-run onboarding ----------
-// Guided setup in 3 steps: (1) Ollama host + installed model, (2) Groq key + model, (3) save and run a sample prompt.
-// Checks go to POST /api/setup-check on the local server. In Electron a typed key is sent to the main process on save
-// and encrypted by the OS keychain; the page never reads a stored key back. In a plain browser the server's settings
-// come from its environment, so step 3 shows the exact command instead of saving.
+// One screen: paste a Groq key -> a real test message goes to Groq -> the key is saved (desktop: OS keychain) -> the first
+// message runs. Ollama is detected quietly and offered only if it is already running. Nothing here is a required step
+// except the key. A typed key lives in page memory only; the page never reads a stored key back.
+// Desktop: the saved settings decide who sees this. Browser: the server's settings come from its environment, so after the
+// check the screen shows the exact restart command instead of saving.
 let onboarded = true;
 try { onboarded = localStorage.getItem("attic.onboarded") === "1"; } catch {}
+const isMock = (p) => /^mock\b/.test(String(p || ""));
 async function initOnboarding() {
+  let mode = null, st = null;
   try {
-    if (window.attic) { onboarded = !!(await window.attic.getSettings()).onboarded; try { if (onboarded) localStorage.setItem("attic.onboarded", "1"); } catch {} }
-    else if (!onboarded) { const h = await (await fetch("/health")).json(); onboarded = !(h.tiers || []).some((t) => t.provider === "mock"); }
+    if (!window.attic && location.hash === "#reset-onboarding") { // dev aid for browser mode: back to a first visit
+      try { localStorage.removeItem("attic.onboarded"); } catch {}
+      onboarded = false; history.replaceState(null, "", location.pathname + location.search);
+    }
+    if (window.attic) {
+      st = await window.attic.getSettings();
+      onboarded = !!st.onboarded;
+      if (st.safeMode) mode = "repair"; // saved settings didn't start: the proxy is running simulated answers
+      try { if (onboarded) localStorage.setItem("attic.onboarded", "1"); } catch {}
+    } else if (!onboarded) {
+      const h = await (await fetch("/health")).json();
+      onboarded = !(h.tiers || []).some((t) => isMock(t.provider)); // a server with real models needs no setup
+    }
   } catch {}
+  if (!mode && !onboarded) mode = "first";
+  document.body.classList.remove("booting");
+  if (mode) openWelcome(mode, st);
   renderAll();
 }
 async function finishOnboarding() {
@@ -742,9 +840,41 @@ async function finishOnboarding() {
   renderAll(); health();
 }
 // <onboard>
-// Pure helpers for the guided setup (loaded by onboarding-ui.test.ts, so the rules can't drift from the UI).
-const SAMPLE_PROMPT = "Research three ways to cache API responses, then write a short summary, then review it for mistakes.";
+// Pure helpers for the guided setup (loaded by ui.test.ts, so the rules can't drift from the UI).
+// A first message that is a real multi-step request but short, so the whole trace appears well inside a minute.
+const SAMPLE_PROMPT = "Name three ways to cache API responses in one line each, then pick the best one for a small app and say why in two sentences.";
 const GROQ_DEFAULT = "openai/gpt-oss-120b", GROQ_CHEAP = "openai/gpt-oss-20b";
+const GROQ_KEYS = "https://console.groq.com/keys";
+/** What was pasted -> the bare key: drops quotes, whitespace, "export ", "GROQ_API_KEY=", "Authorization:" and "Bearer ". */
+function cleanKey(raw) {
+  let s = String(raw || "").trim();
+  s = s.replace(/^export\s+/i, "").replace(/^[A-Z_]*API_KEY\s*=\s*/i, "").replace(/^authorization:\s*/i, "").replace(/^bearer\s+/i, "");
+  return s.replace(/^["'`]+|["'`]+$/g, "").replace(/\s+/g, "").slice(0, 500);
+}
+/** A failed key check -> what went wrong and what to do about it. `r` is {code, error} from /api/test-connection. */
+function explainKeyFailure(r, key, desktop) {
+  switch (r && r.code) {
+    case "empty": return { msg: "Paste your Groq key first.", fix: "Create a free one at console.groq.com/keys. It starts with gsk_." };
+    case "rejected":
+      return key && !key.startsWith("gsk_")
+        ? { msg: "That doesn't look like a Groq key.", fix: "Groq keys start with gsk_. Copy the whole key from console.groq.com/keys." }
+        : { msg: "Groq rejected that key.", fix: "Copy it again from console.groq.com/keys. If you deleted or regenerated it, make a new one." };
+    case "offline": return { msg: "Couldn't reach Groq.", fix: "Check your internet connection (and any VPN or firewall), then try again. Demo mode works without a connection." };
+    case "timeout": return { msg: "Groq didn't answer in time.", fix: "Your connection may be slow. Try again." };
+    case "rate_limited": return { msg: "Groq says there have been too many requests just now.", fix: "Your key is probably fine. Wait a minute and try again." };
+    case "proxy": return { msg: "Attic's local server isn't responding.", fix: desktop ? "Quit Attic (⌘Q) and open it again." : "Start it again with `bun start`." };
+    default: return { msg: (r && r.error) || "Groq didn't accept the test message.", fix: "Try again. If it keeps failing, check status.groq.com, or look around in demo mode." };
+  }
+}
+/** A failed save (desktop) -> what happened and what to do. The main process may send a second line ("Nothing was changed…"). */
+function explainSaveFailure(error) {
+  const lines = String(error || "").split("\n").filter(Boolean), first = lines[0] || "Couldn't save your settings.";
+  const rest = lines.slice(1).join(" ");
+  if (/secure key storage/i.test(first)) return { msg: "This Mac won't let Attic store a key.", fix: "Use Ollama or demo mode for now." };
+  if (/doesn't offer/i.test(first)) return { msg: first, fix: "Groq may have retired a model. Update Attic, or pick other models in the inspector's Settings." };
+  if (/couldn't reach groq/i.test(first)) return { msg: first, fix: "Your connection dropped. Try again." };
+  return { msg: first, fix: rest || "Nothing was saved. Try again; if it keeps failing, quit and reopen Attic." };
+}
 /** Which tiers to save from the checks that passed. Cheapest first: Ollama ($0, local) before Groq (cloud). */
 function onboardTiers(o) {
   const om = (o.ollamaModel || "").trim(), gm = (o.groqModel || "").trim() || GROQ_DEFAULT;
@@ -777,8 +907,6 @@ function envSnippet(o, tiers, port) {
 }
 // </onboard>
 
-// Setup progress survives re-renders (renderAll rebuilds the card). The typed key stays in page memory only until saved.
-const ob = { step: 0, ollamaHost: "", ollamaModel: "", ollamaModels: [], ollamaOk: false, ollamaSkipped: false, groqKey: "", groqModel: GROQ_DEFAULT, groqOk: false, groqSkipped: false, msg: "", fix: "", cls: "" };
 // fetch() rejects with a bare TypeError ("Failed to fetch" / "Load failed") when the local server is gone.
 function netError(e) {
   if (e && e.name === "TypeError" && /fetch|load failed|network/i.test(e.message)) return window.attic ? "The local Attic server isn't responding. Quit and reopen Attic." : "Can't reach the Attic server at " + location.host + ". Is `bun start` still running?";
@@ -791,110 +919,169 @@ async function setupCheck(body) {
   if (!r.ok || !j) throw new Error((j && j.error && j.error.message) || "The local server answered HTTP " + r.status + ".");
   return j;
 }
-function runSample() {
-  finishOnboarding();
-  $("prompt").value = SAMPLE_PROMPT; send();
+/** The real check: one tiny completion sent to Groq with this key, through the local proxy. Never throws. */
+async function testGroqKey(key) {
+  const guard = new Promise((res) => setTimeout(() => res({ ok: false, code: "timeout", error: "Timed out." }), 15000));
+  const call = window.attic
+    ? window.attic.testKey({ provider: "groq", key })
+    : fetch("/api/test-connection", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ provider: "groq", key }) })
+        .then(async (r) => { const j = await r.json().catch(() => null); return j && typeof j.ok === "boolean" ? j : { ok: false, code: "other", error: (j && j.error && j.error.message) || "The local server answered HTTP " + r.status + "." }; });
+  try { return await Promise.race([call, guard]); } catch { return { ok: false, code: "proxy" }; }
 }
-function onboardCard() {
-  if (onboarded) return null;
-  const card = el("div", "onb");
-  const status = el("div", "status"); status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite");
-  const say = (msg, cls, fix) => { ob.msg = msg; ob.cls = cls || ""; ob.fix = fix || ""; paintStatus(); };
-  const paintStatus = () => {
-    status.className = "status " + ob.cls; status.replaceChildren();
-    if (ob.msg) status.append(el("span", "", ob.msg));
-    if (ob.fix) status.append(el("span", "fix", ob.fix));
+
+// The first message of a fresh install: auto-sent once setup succeeds, and re-sendable if it fails.
+function runSample() { $("prompt").value = SAMPLE_PROMPT; send(true); }
+function afterSetup() { if (convo.length) $("prompt").focus(); else runSample(); }
+function retryFirst() {
+  if (busy) return;
+  const u = convo[convo.length - 2];
+  if (!u || u.role !== "user") return;
+  convo.splice(-2); $("prompt").value = u.content; send(true);
+}
+async function fixKeyFromChat(why) {
+  let st = null;
+  try { if (window.attic) st = await window.attic.getSettings(); } catch {}
+  openWelcome("repair", st, { reason: "That message failed: " + why, after: retryFirst });
+}
+
+// ---------- the welcome screen ----------
+const W = { root: null, busy: false, opts: {} };
+function closeWelcome() {
+  if (!W.root) return;
+  W.root.remove(); W.root = null; W.busy = false;
+  const app = document.querySelector(".app"); if (app) app.inert = false;
+  $("prompt").focus();
+}
+function openWelcome(mode, st, opts) {
+  if (W.root) closeWelcome();
+  const desk = !!window.attic, repair = mode === "repair";
+  W.opts = opts || {};
+  const dismissable = repair || onboarded;
+  const root = el("div"); root.id = "welcome"; root.setAttribute("role", "dialog"); root.setAttribute("aria-modal", "true"); root.setAttribute("aria-labelledby", "wlTitle");
+  const inner = el("div", "wl-in");
+  const brand = el("div", "wl-brand"); const mk = el("span"); mk.innerHTML = MARK_SVG; brand.append(mk, el("span", "", "Attic"));
+  const tag = el("div", "wl-tag"); tag.append(el("i"), el("span", "", repair ? "Needs your attention" : "Setup · about a minute"));
+  const h1 = el("h1"); h1.id = "wlTitle";
+  if (repair) h1.textContent = "Your key needs a refresh.";
+  else { h1.append("One key, then your ", el("span", "mk", "first message"), "."); }
+  const reasonText = W.opts.reason || (st && (st.notices || []).find((n) => /demo mode/i.test(n))) || "";
+  const lede = el("p", "wl-lede", repair
+    ? (reasonText ? reasonText + " " : "") + "Paste a working Groq key to get back to real models. Nothing you saved was deleted."
+    : "Attic splits each request into steps. Easy steps run on a small, cheap model and hard ones on a stronger one, and you see every step and what it cost. Paste a free Groq key to begin.");
+
+  const form = el("form", "wl-card"); form.noValidate = true;
+  const labRow = el("div", "wl-lab"); const lab = el("label", "", "Groq API key"); lab.htmlFor = "wlKey";
+  const get = el("a", "", "Get a free key ↗"); get.href = GROQ_KEYS; get.target = "_blank"; get.rel = "noopener noreferrer";
+  labRow.append(lab, get);
+  const field = el("div", "wl-field");
+  const input = el("input"); input.id = "wlKey"; input.type = "password"; input.autocomplete = "off"; input.spellcheck = false; input.placeholder = "gsk_…"; input.setAttribute("autocapitalize", "off"); input.setAttribute("aria-describedby", "wlStatus");
+  const eye = el("button", "wl-eye", "Show"); eye.type = "button"; eye.setAttribute("aria-pressed", "false");
+  eye.onclick = () => { const on = input.type === "password"; input.type = on ? "text" : "password"; eye.textContent = on ? "Hide" : "Show"; eye.setAttribute("aria-pressed", String(on)); input.focus(); };
+  field.append(input, eye);
+  const go = el("button", "wl-go", repair ? "Check key and save" : "Check key and continue"); go.type = "submit";
+  const status = el("div", "wl-st"); status.id = "wlStatus"; status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite");
+  const prog = el("ol", "wl-prog"); prog.hidden = true;
+  form.append(labRow, field, go, status, prog);
+
+  const alt = el("div", "wl-alt");
+  const fine = el("p", "wl-fine", desk ? "Your key is stored in this Mac's Keychain. It only leaves this computer to talk to Groq." : "Browser mode: Attic can't store keys here. After the check you get the one-line command that restarts the server with your key.");
+
+  // ----- small helpers -----
+  const say = (msg, cls, fix) => {
+    status.className = "wl-st " + (cls || ""); status.replaceChildren();
+    if (!msg) return;
+    const m = el("div", "m"); m.append(el("i"), el("span", "", msg)); status.append(m);
+    if (fix) status.append(el("div", "fix", fix));
+    field.classList.toggle("bad", cls === "bad");
   };
-  const go = (n) => { ob.step = n; ob.msg = ob.fix = ob.cls = ""; renderAll(); };
-  const btn = (label, cls, fn) => { const b = el("button", cls || "ghost", label); b.type = "button"; b.onclick = fn; return b; };
-  const busyRun = async (b, fn) => { b.disabled = true; try { await fn(); } catch (e) { say(e.message || "That didn't work.", "bad"); } b.disabled = false; };
-  const mockBtn = btn("Try mock mode", "ghost link", async () => {
-    mockBtn.disabled = true;
-    try { if (window.attic) { const st = await window.attic.getSettings(); if (st.tiers.length) { const r = await window.attic.saveSettings({ tiers: [] }); if (!r.ok) { say(r.error, "bad"); mockBtn.disabled = false; return; } } } } catch {}
-    finishOnboarding();
-  });
+  const busy = (on) => { W.busy = on; go.disabled = on; go.classList.toggle("busy", on); input.readOnly = on; };
+  const rows = {};
+  const step = (id, text, state) => {
+    prog.hidden = false;
+    let li = rows[id]; if (!li) { li = rows[id] = el("li"); prog.append(li); }
+    li.className = state; li.replaceChildren(el("b", "", state === "ok" ? "✓" : state === "run" ? "…" : "·"), el("span", "", text));
+  };
+  const done = async () => { await finishOnboarding(); closeWelcome(); const f = W.opts.after || afterSetup; W.opts = {}; f(); };
 
-  card.append(el("h2", "", "Set up routing"));
-  const bar = el("ol", "steps");
-  ["Local: Ollama", "Cloud: Groq", "Run a sample"].forEach((t, i) => { const li = el("li", i === ob.step ? "on" : i < ob.step ? "done" : "", (i + 1) + ". " + t); if (i === ob.step) li.setAttribute("aria-current", "step"); bar.append(li); });
-  card.append(bar);
-  const field = (label, input) => { const l = el("label", "fld"); l.append(el("span", "", label), input); return l; };
-
-  if (ob.step === 0) {
-    card.append(el("p", "", "Ollama runs models on your machine for $0. Attic sends easy steps here first. Skip this if you only want Groq."));
-    const host = el("input"); host.value = ob.ollamaHost; host.placeholder = "127.0.0.1:11434 (default)"; host.spellcheck = false;
-    host.oninput = () => { ob.ollamaHost = host.value; ob.ollamaOk = false; };
-    const model = el("input"); model.value = ob.ollamaModel; model.placeholder = "e.g. llama3.2"; model.spellcheck = false; model.setAttribute("list", "olmodels");
-    model.oninput = () => { ob.ollamaModel = model.value; ob.ollamaOk = false; };
-    const dl = el("datalist"); dl.id = "olmodels"; ob.ollamaModels.forEach((m) => { const o = el("option"); o.value = m.name; dl.append(o); });
-    const check = btn("Check Ollama", "ghost", () => busyRun(check, async () => {
-      say("Checking Ollama…");
-      const r = (await setupCheck({ ollama: { host: ob.ollamaHost, model: ob.ollamaModel } })).ollama;
-      ob.ollamaModels = r.models || [];
-      if (r.ok && !ob.ollamaModel.trim()) {
-        ob.ollamaModel = ob.ollamaModels.length ? ob.ollamaModels[ob.ollamaModels.length - 1].name : ""; // smallest = cheap tier
-        ob.ollamaOk = false; renderAll();
-        say(r.detail + " Picked " + ob.ollamaModel + " (smallest); change it if you like, then check again.", "ok");
-        return;
-      }
-      ob.ollamaOk = !!r.ok; ob.ollamaSkipped = false;
-      if (r.ok) go(1); else { renderAll(); say(r.detail, "bad", r.fix); }
-    }));
-    const row = el("div", "row"); row.append(field("Host", host), field("Model", model));
-    card.append(row, dl);
-    const acts = el("div", "row"); acts.append(check, btn("Skip", "ghost", () => { ob.ollamaSkipped = true; ob.ollamaOk = false; go(1); }), mockBtn);
-    card.append(acts);
-  } else if (ob.step === 1) {
-    card.append(el("p", "", window.attic
-      ? "Groq is the cloud tier: hard steps, plus any local step that fails its check, go here. Your key is stored in the system keychain and never shown again."
-      : "Groq is the cloud tier: hard steps, plus any local step that fails its check, go here. Leave the key empty to check the GROQ_API_KEY the local server was started with."));
-    const key = el("input"); key.type = "password"; key.autocomplete = "off"; key.spellcheck = false; key.value = ob.groqKey;
-    key.placeholder = window.attic ? "gsk_…" : "gsk_… (optional: uses GROQ_API_KEY)";
-    key.oninput = () => { ob.groqKey = key.value; ob.groqOk = false; };
-    const model = el("input"); model.value = ob.groqModel; model.spellcheck = false;
-    model.oninput = () => { ob.groqModel = model.value; ob.groqOk = false; };
-    const check = btn("Check Groq", "ghost", () => busyRun(check, async () => {
-      say("Checking Groq…");
-      const r = (await setupCheck({ groq: { key: ob.groqKey, model: ob.groqModel } })).groq;
-      ob.groqOk = !!r.ok; ob.groqSkipped = false;
-      if (r.ok) go(2); else say(r.detail, "bad", r.fix);
-    }));
-    const row = el("div", "row"); row.append(field("API key", key), field("Strong model", model));
-    const acts = el("div", "row"); acts.append(btn("Back", "ghost", () => go(0)), check, btn("Skip", "ghost", () => { ob.groqSkipped = true; ob.groqOk = false; go(2); }), mockBtn);
-    card.append(row, acts);
-  } else {
-    const plan = onboardTiers(ob);
-    const checks = el("ul", "checks");
-    checks.append(el("li", ob.ollamaOk ? "ok" : "", ob.ollamaOk ? "Ollama: " + ob.ollamaModel + " installed" : "Ollama: skipped"),
-      el("li", ob.groqOk ? "ok" : "", ob.groqOk ? "Groq: key accepted, " + (ob.groqModel || GROQ_DEFAULT) + " available" : "Groq: skipped"));
-    card.append(checks);
-    const acts = el("div", "row");
-    if (plan.error) {
-      card.append(el("p", "", plan.error));
-      acts.append(btn("Back", "ghost", () => go(ob.groqSkipped || !ob.groqOk ? 1 : 0)), mockBtn);
-    } else if (window.attic) {
-      card.append(el("p", "", plan.note), el("p", "", "Save, then Attic runs a sample multi-step prompt through your real setup. The plan, each step's model, any retries and the cost receipt appear under the answer."));
-      const save = btn("Save and run sample", "ghost", () => busyRun(save, async () => {
-        say("Saving and checking the models…");
-        const keys = ob.groqKey.trim() ? { groq: ob.groqKey } : undefined;
-        const r = await window.attic.saveSettings({ tiers: plan.tiers, ...(keys && { keys }), ollamaHost: ob.ollamaOk ? ob.ollamaHost.trim() : null });
-        if (!r.ok) { say(r.error || "Couldn't save.", "bad"); return; }
-        ob.groqKey = "";
-        runSample();
-      }));
-      acts.append(btn("Back", "ghost", () => go(1)), save, mockBtn);
-    } else {
-      card.append(el("p", "", plan.note), el("p", "", "In a browser, the server's settings come from its environment. Restart it with:"));
-      const pre = el("pre", "snip", envSnippet(ob, plan.tiers, location.port)); card.append(pre);
-      const now = el("p", "", ""); card.append(now);
-      fetch("/health").then((r) => r.json()).then((h) => { now.textContent = "Running now: " + (h.tiers || []).map((t) => t.provider + ":" + (t.model || "")).join(" → ") + ". The sample runs on whatever the server is running."; }).catch(() => {});
-      acts.append(btn("Back", "ghost", () => go(1)), btn("Run sample routing check", "ghost", runSample), mockBtn);
-    }
-    card.append(acts);
+  if (desk && st && st.encryptionAvailable === false) {
+    input.disabled = go.disabled = true;
+    say("This Mac won't let Attic store a key.", "bad", "Use Ollama below if it's running, or look around in demo mode.");
   }
-  paintStatus();
-  card.append(status);
-  return card;
+
+  form.onsubmit = async (ev) => {
+    ev.preventDefault();
+    if (W.busy || input.disabled) return;
+    const key = cleanKey(input.value);
+    for (const k of Object.keys(rows)) { rows[k].remove(); delete rows[k]; } prog.hidden = true;
+    if (!key) { const f = explainKeyFailure({ code: "empty" }); say(f.msg, "bad", f.fix); input.focus(); return; }
+    if (navigator.onLine === false) { say("You're offline.", "bad", "Connect to the internet so Attic can reach Groq, then try again. Demo mode works without a connection."); input.focus(); return; }
+    if (input.value !== key) input.value = key; // show what will actually be sent (quotes, "Bearer " etc. removed)
+    busy(true); say("");
+    step("test", "Sending a test message to Groq", "run");
+    const t0 = performance.now();
+    const r = await testGroqKey(key);
+    if (!r.ok) {
+      const f = explainKeyFailure(r, key, desk);
+      rows.test.remove(); delete rows.test; prog.hidden = true; busy(false); say(f.msg, "bad", f.fix); input.focus(); input.select(); return;
+    }
+    step("test", "Key works · " + ((r.ms || performance.now() - t0) / 1000).toFixed(1) + " s", "ok");
+    if (!desk) { busy(false); showBrowserDone(); return; }
+    step("save", "Saving to Keychain and starting the router", "run");
+    let res;
+    try {
+      const keep = repair && st && st.tiers && st.tiers.length ? st.tiers : []; // repairing: keep the models they chose
+      res = await window.attic.saveSettings({ tiers: keep, keys: { groq: key } });
+    } catch (e) { res = { ok: false, error: netError(e) }; }
+    if (!res.ok) { const f = explainSaveFailure(res.error); rows.save.remove(); delete rows.save; busy(false); say(f.msg, "bad", f.fix); return; }
+    step("save", "Saved", "ok");
+    step("send", "Sending your first message", "run");
+    input.value = ""; // the key now lives in the Keychain; don't leave it in the page
+    await done();
+  };
+  input.addEventListener("input", () => { if (field.classList.contains("bad")) { field.classList.remove("bad"); } });
+
+  function showBrowserDone() {
+    const plan = onboardTiers({ groqOk: true, groqModel: GROQ_DEFAULT });
+    form.replaceChildren(
+      el("div", "wl-lab", "Your key works."),
+      el("p", "wl-p", "This page is served by a server that was started without it. Restart the server with this line, pasting your key where shown:"),
+      el("pre", "wl-snip", envSnippet({}, plan.tiers, location.port)),
+      el("p", "wl-p", plan.note),
+    );
+    const row = el("div", "wl-row");
+    const run = el("button", "wl-sec", "Send a first message on what's running now"); run.type = "button"; run.onclick = async () => { await finishOnboarding(); closeWelcome(); (W.opts.after || afterSetup)(); };
+    row.append(run); form.append(row);
+  }
+
+  // ----- the quiet alternatives -----
+  if (desk && !repair) {
+    setupCheck({ ollama: { host: "" } }).then((o) => {
+      const r = o.ollama, usable = r && r.ok ? (r.models || []).filter((m) => !/embed/i.test(m.name)) : [];
+      if (usable.length < 2 || !W.root || W.root !== root) return;
+      const row = el("div", "wl-ol"); const dot = el("i", "wl-dot");
+      const txt = el("span", "", "Ollama is running here with " + usable.length + " models. Use it instead: free, and nothing leaves this Mac.");
+      const use = el("button", "wl-sec", "Use Ollama"); use.type = "button";
+      use.onclick = async () => {
+        if (W.busy) return; busy(true); use.disabled = true; say("Setting up Ollama…");
+        let res; try { res = await window.attic.connectOllama(); } catch (e) { res = { ok: false, error: netError(e) }; }
+        use.disabled = false;
+        if (!res.ok) { busy(false); say(res.error || "Couldn't set up Ollama.", "bad", "Start Ollama and pull two models (ollama pull llama3.2), or paste a Groq key above."); return; }
+        step("save", "Ollama connected: " + res.tiers.map((t) => t.model).join(" → "), "ok"); step("send", "Sending your first message", "run");
+        await done();
+      };
+      row.append(dot, txt, use); alt.prepend(row);
+    }).catch(() => {}); // not running or unreachable: just don't offer it
+  }
+  const skip = el("button", "wl-link", repair ? "Keep demo mode for now" : "Look around in demo mode (simulated answers)"); skip.type = "button";
+  skip.onclick = async () => { if (W.busy) return; if (!repair) await finishOnboarding(); closeWelcome(); };
+  alt.append(skip);
+
+  inner.append(brand, tag, h1, lede, form, alt, fine);
+  root.append(el("div", "wl-drag"), inner);
+  root.addEventListener("keydown", (e) => { if (e.key === "Escape" && dismissable && !W.busy) closeWelcome(); });
+  document.body.append(root); W.root = root;
+  const app = document.querySelector(".app"); if (app) app.inert = true;
+  if (!input.disabled) input.focus();
 }
 
 const MARK_SVG = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M5 19 20 7l15 12"/><path d="M9 17v15h22V17"/><path d="M16 32v-7h8v7"/></svg>';
@@ -905,7 +1092,6 @@ function renderAll() {
   chips.hidden = !empty;
   if (empty) {
     const e = el("div", "empty"), mk = el("div", "mark"); mk.innerHTML = MARK_SVG; mk.append(el("span", "", "Attic")); e.append(mk);
-    const ob = onboardCard(); if (ob) e.append(ob);
     t.replaceChildren(e);
     chips.replaceChildren(...SUGGESTIONS.map((s) => { const b = el("button", "chip", s); b.type = "button"; b.onclick = () => { $("prompt").value = s; send(); }; return b; }));
     return;
@@ -942,14 +1128,14 @@ function describeEvent(e, m) {
   }
 }
 
-async function send() {
+async function send(first) {
   if (busy || demo.on) return;
   const ta = $("prompt"); const text = ta.value.trim(); if (!text) return;
   ta.value = ""; autosize();
   const history = convo.map((m) => ({ role: m.role, content: m.content })).filter((m) => m.content);
   if (!cur) cur = uid();
   convo.push({ role: "user", content: text });
-  const a = { role: "assistant", content: "", segs: [], live: true, status: "Thinking…" };
+  const a = { role: "assistant", content: "", segs: [], live: true, status: "Thinking…", ...(first === true && { first: true }) };
   convo.push(a); renderAll();
   setBusy(true); ctrl = new AbortController();
   try {
@@ -1006,6 +1192,8 @@ function autosize() { const t = $("prompt"); t.style.height = "auto"; t.style.he
 function setSidebar(open) { document.body.classList.toggle("sb-closed", !open); $("sbtoggle").setAttribute("aria-expanded", String(open)); try { localStorage.setItem("attic.sb", open ? "1" : "0"); } catch {} }
 $("sbtoggle").addEventListener("click", () => setSidebar(document.body.classList.contains("sb-closed")));
 $("sbnew").addEventListener("click", newChat);
+// narrow windows: the sidebar is a drawer over the thread, so picking something dismisses it
+$("sidebar").addEventListener("click", (e) => { if (e.target.closest(".sbbtn") && matchMedia("(max-width: 640px)").matches) { document.body.classList.add("sb-closed"); $("sbtoggle").setAttribute("aria-expanded", "false"); } });
 $("route").addEventListener("click", () => { location.href = window.attic ? "/inspector#settings" : "/inspector"; });
 $("form").addEventListener("submit", (e) => { e.preventDefault(); send(); });
 $("prompt").addEventListener("input", autosize);
@@ -1023,6 +1211,7 @@ async function health() {
     rt.replaceChildren();
     tiers.forEach((t, i) => { if (i) rt.append(document.createTextNode(" → ")); if (t.provider === "ollama") rt.append(el("span", "ldot")); rt.append(document.createTextNode(short(t.model || t.provider))); });
     if (!tiers.length) rt.textContent = "Models";
+    $("demoBadge").hidden = !(tiers.length && tiers.every((t) => isMock(t.provider))); // simulated answers: say so, and offer the way out
   } catch { $("dot").classList.add("off"); $("dot").title = "Can't reach the local server"; }
 }
 
@@ -1227,8 +1416,13 @@ const demo = (() => {
 
 if (window.attic) document.body.classList.add("electron");
 else $("sbset").hidden = true;
-try { if (localStorage.getItem("attic.sb") === "0") setSidebar(false); } catch {}
+try { const sb = localStorage.getItem("attic.sb"); if (sb === "0") setSidebar(false); else if (sb === null && matchMedia("(max-width: 640px)").matches) { document.body.classList.add("sb-closed"); $("sbtoggle").setAttribute("aria-expanded", "false"); } } catch {}
 load(); for (const m of convo) for (const s of m.segs || []) hueOf(s.model);
+$("demoBadge").addEventListener("click", async () => {
+  let st = null; try { if (window.attic) st = await window.attic.getSettings(); } catch {}
+  openWelcome("first", st);
+});
+setTimeout(() => document.body.classList.remove("booting"), 4000); // never leave the app hidden if settings are slow
 renderAll(); initOnboarding(); health(); setInterval(health, 15000);
 </script>
 </body>
