@@ -6,7 +6,9 @@ Time needed: about 15 minutes. Supported providers: **Groq** and **Ollama** only
 
 ## 1. Install
 
-You need [Bun](https://bun.sh) 1.4+ (`bun --version`). Then, in the repo:
+**Mac app (Apple Silicon):** download [Attic-mac-arm64.dmg](https://github.com/fahrizdev/attic/releases/latest/download/Attic-mac-arm64.dmg), open it, drag Attic into Applications, then right-click Attic → **Open** (the build is unsigned, so macOS asks once). Settings walks you through Ollama or a Groq key and shows the `base_url`; skip to section 3.
+
+**From source:** you need [Bun](https://bun.sh) 1.4+ (`bun --version`). Then, in the repo:
 
 ```bash
 ELECTRON_SKIP_BINARY_DOWNLOAD=1 bun install   # proxy + web UI; skips the ~100 MB Electron download

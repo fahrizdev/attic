@@ -142,6 +142,14 @@ describe("marketing site", () => {
     expect(site).toContain("unsigned DMG");
     expect(site).toContain("Apple Silicon");
   });
+  test("Download for Mac points at the DMG name electron-builder produces", async () => {
+    const pkg = JSON.parse(await read("./package.json"));
+    const name = pkg.build.dmg.artifactName.replace("${ext}", "dmg");
+    const url = `https://github.com/fahrizdev/attic/releases/latest/download/${name}`;
+    const links = [...site.matchAll(/href="(https:\/\/github\.com\/fahrizdev\/attic\/releases[^"]*)"/g)].map((m) => m[1]);
+    expect(links.length).toBeGreaterThan(0);
+    for (const l of links) expect(l).toBe(url);
+  });
   test("the product preview is labelled as a sample", () => {
     expect(site).toContain("Attic · sample run");
     expect(site).toContain("not usage data");

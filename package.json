@@ -60,7 +60,8 @@
       "icon": "build/icon.icns"
     },
     "dmg": {
-      "title": "Attic"
+      "title": "Attic",
+      "artifactName": "Attic-mac-arm64.${ext}"
     }
   },
   "version": "0.1.0",

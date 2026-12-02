@@ -120,7 +120,8 @@ Send `x-attic-mode: steps` (the chat does) and Attic plans the request into step
 
 ## Desktop app (macOS)
 
-- `bun run app` runs it from source; `bun run app:smoke` is a headless check. `bun run dist` builds `release/Attic-<version>-arm64.dmg`.
+- **Install:** download [Attic-mac-arm64.dmg](https://github.com/fahrizdev/attic/releases/latest/download/Attic-mac-arm64.dmg) from the latest GitHub release, open it and drag Attic into Applications.
+- `bun run app` runs it from source; `bun run app:smoke` is a headless check. `bun run dist` builds `release/Attic-mac-arm64.dmg` (the name the site's download link expects; attach it to a GitHub release under that exact name).
 - The DMG is **unsigned** and **Apple Silicon (arm64) only**; there is no Intel build. macOS blocks the first launch: right-click Attic in Applications → **Open**, or allow it under System Settings → Privacy & Security.
 - The app starts the proxy on `127.0.0.1`, port 3000 if free, otherwise a free port. Settings shows the `base_url` to use. Keys are encrypted with the macOS Keychain (`safeStorage`).
 
