@@ -217,6 +217,8 @@
   .get-main .btn.line { background: rgba(255,255,255,.5); border-color: rgba(21,23,28,.25); }
   .install { list-style: none; counter-reset: s; display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 40px; padding-top: 26px; border-top: 1px solid rgba(21,23,28,.2); font-size: 14.5px; line-height: 1.5; }
   .install li { counter-increment: s; }
+  .install a, details p a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+  .install code, details p code { font: 500 .88em var(--mono); background: rgba(21,23,28,.08); padding: 1px 5px; border-radius: 4px; white-space: nowrap; }
   .install li::before { content: counter(s); display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--ink); color: var(--local); font: 600 12px var(--mono); margin-bottom: 10px; }
   .get-side { padding: 40px 36px; border-radius: 24px; background: var(--card); border: 1px solid var(--line-2); display: flex; flex-direction: column; }
   .get-side h3 { font: 400 30px/1.15 var(--serif); letter-spacing: -.01em; }
@@ -386,7 +388,7 @@
       <details><summary>Does it work with streaming?</summary><p>Yes. It speaks the OpenAI streaming format. The stream continues on the next model without your client having to retry.</p></details>
       <details><summary>Does it support tool calling and agents?</summary><p>Not yet. Today Attic handles text chat completions, including streaming and JSON mode. Tool calling is the next thing on the list.</p></details>
       <details><summary>What are the limits today?</summary><p>Text chat completions only (no tool calling or image input yet), Groq and Ollama as providers, and Apple Silicon Macs only. Attic catches failures like stalls, errors and invalid JSON, not wrong answers.</p></details>
-      <details><summary>How do I install it?</summary><p>Download the DMG, drag Attic into Applications, then right-click it and choose Open the first time (the build is unsigned). The app walks you through connecting Ollama and a Groq key. Developers can also run the proxy from source with Bun.</p></details>
+      <details><summary>How do I install it?</summary><p>Download the DMG, drag Attic into Applications, then right-click it and choose Open the first time (the build is unsigned). For a local model, install <a href="https://ollama.com/download" rel="noopener">Ollama</a> and run <code>ollama pull llama3.2</code>; for the cloud, create a <a href="https://console.groq.com/keys" rel="noopener">Groq API key</a>. The app checks both and runs a sample. Developers can also run the proxy from source with Bun.</p></details>
     </div>
   </div></section>
 
@@ -401,7 +403,7 @@
       <ol class="install">
         <li>Open the DMG and drag Attic into Applications.</li>
         <li>First launch: right-click Attic and choose Open. The build is unsigned, so macOS asks once.</li>
-        <li>Connect Ollama, a Groq key, or both. Attic runs a sample to check.</li>
+        <li>Add a model: install <a href="https://ollama.com/download" rel="noopener">Ollama</a> and run <code>ollama pull llama3.2</code>, create a <a href="https://console.groq.com/keys" rel="noopener">Groq API key</a>, or both. Attic checks them and runs a sample.</li>
       </ol>
     </div>
     <div class="get-side" id="waitlist">
